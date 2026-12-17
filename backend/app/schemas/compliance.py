@@ -136,3 +136,67 @@ class RegulatoryDocumentResponse(BaseModel):
     expiry_date: Optional[date]
     status: str
     created_at: datetime
+
+
+class SupplierAuditCreate(BaseModel):
+    audit_number: Optional[str] = Field(default=None, max_length=50)
+    supplier_id: str
+    audit_type: str = Field(default="on_site", pattern="^(on_site|virtual|desk_review|follow_up)$")
+    scheduled_date: date
+    lead_auditor: str = Field(min_length=2, max_length=120)
+    findings_summary: Optional[str] = None
+
+
+class SupplierAuditUpdate(BaseModel):
+    status: Optional[str] = Field(
+        default=None, pattern="^(scheduled|in_progress|completed|cancelled)$"
+    )
+    completed_date: Optional[date] = None
+    score: Optional[Decimal] = Field(default=None, ge=0, le=100)
+    findings_summary: Optional[str] = None
+
+
+class SupplierAuditResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    audit_number: str
+    supplier_id: str
+    audit_type: str
+    scheduled_date: date
+    completed_date: Optional[date]
+    lead_auditor: str
+    score: Optional[Decimal]
+    status: str
+    findings_summary: Optional[str]
+    created_at: datetime
+
+
+class ComplianceViolationCreate(BaseModel):
+    audit_id: Optional[str] = None
+    supplier_id: str
+    rule_id: Optional[str] = None
+    severity: str = Field(default="high", pattern="^(low|medium|high|critical)$")
+    description: str = Field(min_length=3, max_length=1000)
+    corrective_action: Optional[str] = None
+    due_date: Optional[date] = None
+
+
+class ComplianceViolationUpdate(BaseModel):
+    status: Optional[str] = Field(default=None, pattern="^(open|remediated|verified_closed)$")
+    corrective_action: Optional[str] = None
+
+
+class ComplianceViolationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    audit_id: Optional[str]
+    supplier_id: str
+    rule_id: Optional[str]
+    severity: str
+    description: str
+    corrective_action: Optional[str]
+    due_date: Optional[date]
+    status: str
+    created_at: datetime
