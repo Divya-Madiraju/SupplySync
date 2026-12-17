@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TenantMixin, TimestampMixin, generate_uuid, utc_now
@@ -96,3 +96,31 @@ class QualityDefect(Base, TimestampMixin, TenantMixin):
     root_cause: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     inspection: Mapped["QualityInspection"] = relationship(back_populates="defects")
+
+
+class CorrectiveActionRequest(Base, TimestampMixin, TenantMixin):
+    """Corrective and Preventive Action (CAPA) workflow linked to quality issues."""
+
+    __tablename__ = "corrective_action_requests"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "capa_number", name="uq_capa_org_num"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    capa_number: Mapped[str] = mapped_column(String(50), nullable=False)
+    inspection_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("quality_inspections.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    defect_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("quality_defects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    supplier_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    priority: Mapped[str] = mapped_column(String(24), nullable=False, default="high")
+    root_cause_analysis: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    action_plan: Mapped[str] = mapped_column(Text, nullable=False)
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="open")
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

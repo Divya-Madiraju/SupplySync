@@ -12,6 +12,9 @@ from app.models.auth import User
 from app.schemas.quality import (
     ChecklistItemCreate,
     ChecklistItemResponse,
+    CorrectiveActionCreate,
+    CorrectiveActionResponse,
+    CorrectiveActionUpdate,
     QualityAuditReport,
     QualityDefectCreate,
     QualityDefectResponse,
@@ -23,14 +26,17 @@ from app.schemas.quality import (
 )
 from app.services.quality_service import (
     add_checklist_item,
+    create_capa,
     create_inspection,
     get_inspection,
     get_quality_audit_report,
     get_supplier_quality_scorecard,
+    list_capa,
     list_defects,
     list_inspections,
     record_quality_defect,
     sync_supplier_quality_performance,
+    update_capa,
     update_defect,
     update_inspection,
 )
@@ -213,3 +219,45 @@ def get_audit_report(
     db: Session = Depends(get_db),
 ) -> QualityAuditReport:
     return get_quality_audit_report(db, organization_id=current_user.organization_id)
+
+
+@router.get("/capa", response_model=list[CorrectiveActionResponse])
+def get_capa_list(
+    status_filter: str | None = Query(default=None, alias="status"),
+    current_user: User = Depends(require_permissions("quality:read")),
+    db: Session = Depends(get_db),
+) -> list[CorrectiveActionResponse]:
+    return [
+        CorrectiveActionResponse.model_validate(c)
+        for c in list_capa(db, organization_id=current_user.organization_id, status_filter=status_filter)
+    ]
+
+
+@router.post("/capa", response_model=CorrectiveActionResponse, status_code=status.HTTP_201_CREATED)
+def post_capa(
+    payload: CorrectiveActionCreate,
+    current_user: User = Depends(require_permissions("quality:write")),
+    db: Session = Depends(get_db),
+) -> CorrectiveActionResponse:
+    return create_capa(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.patch("/capa/{capa_id}", response_model=CorrectiveActionResponse)
+def patch_capa(
+    capa_id: str,
+    payload: CorrectiveActionUpdate,
+    current_user: User = Depends(require_permissions("quality:write")),
+    db: Session = Depends(get_db),
+) -> CorrectiveActionResponse:
+    return update_capa(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        capa_id=capa_id,
+        payload=payload,
+    )
