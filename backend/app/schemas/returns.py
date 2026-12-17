@@ -1,0 +1,74 @@
+"""Pydantic schemas for Reverse Logistics & Returns Management."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ReturnItemCreate(BaseModel):
+    product_id: Optional[str] = None
+    sku_snapshot: str = Field(min_length=1, max_length=64)
+    lot_number: Optional[str] = Field(default=None, max_length=64)
+    quantity_returned: int = Field(default=1, gt=0)
+    condition_reported: str = Field(
+        default="damaged", pattern="^(intact|damaged|defective|unusable)$"
+    )
+
+
+class ReturnItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    rma_id: str
+    product_id: Optional[str]
+    sku_snapshot: str
+    lot_number: Optional[str]
+    quantity_returned: int
+    condition_reported: str
+    disposition: str
+
+
+class ReturnAuthorizationCreate(BaseModel):
+    rma_number: Optional[str] = Field(default=None, max_length=50)
+    shipment_id: Optional[str] = None
+    warehouse_id: Optional[str] = None
+    supplier_id: Optional[str] = None
+    return_type: str = Field(
+        default="customer_return",
+        pattern="^(customer_return|supplier_rma|warranty_claim|recall_return)$",
+    )
+    reason_code: str = Field(
+        default="defective",
+        pattern="^(damaged_in_transit|defective|wrong_item|excess_stock|expired|other)$",
+    )
+    estimated_cost: Decimal = Field(default=Decimal("0.00"), ge=0)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    notes: Optional[str] = None
+    items: list[ReturnItemCreate] = Field(default_factory=list)
+
+
+class ReturnAuthorizationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    rma_number: str
+    shipment_id: Optional[str]
+    return_shipment_id: Optional[str]
+    warehouse_id: Optional[str]
+    supplier_id: Optional[str]
+    return_type: str
+    reason_code: str
+    status: str
+    estimated_cost: Decimal
+    actual_cost: Decimal
+    currency: str
+    requested_at: datetime
+    approved_at: Optional[datetime]
+    notes: Optional[str]
+    items: list[ReturnItemResponse] = []
+    created_at: datetime
