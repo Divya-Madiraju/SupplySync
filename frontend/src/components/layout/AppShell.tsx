@@ -1,6 +1,7 @@
 import React from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
+  AlertTriangle,
   Boxes,
   Building2,
   CheckCircle2,
@@ -57,6 +58,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { to: "/inventory", label: "Inventory Control", icon: Boxes, permission: "inventory:read" },
       { to: "/quality", label: "Quality Control", icon: CheckCircle2, permission: "quality:read" },
       { to: "/traceability", label: "Product Traceability", icon: GitBranch, permission: "traceability:read" },
+      { to: "/recalls", label: "Product Recalls", icon: AlertTriangle, permission: "traceability:read" },
     ],
   },
   {

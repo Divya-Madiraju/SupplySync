@@ -16,6 +16,7 @@ import { InspectionDetailsPage } from "./pages/InspectionDetailsPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
+import { ProductRecallPage } from "./pages/ProductRecallPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { ProductTraceabilityPage } from "./pages/ProductTraceabilityPage";
 import { QualityControlPage } from "./pages/QualityControlPage";
@@ -79,6 +80,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/finance" element={<SupplyChainFinancePage />} />
         <Route path="/vendor-payments" element={<VendorPaymentsPage />} />
         <Route path="/traceability" element={<ProductTraceabilityPage />} />
+        <Route path="/recalls" element={<ProductRecallPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
