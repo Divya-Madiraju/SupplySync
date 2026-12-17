@@ -1,0 +1,208 @@
+"""Fleet Management REST API routes (vehicle types, vehicles, maintenance, fuel)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.pagination import PaginatedResponse, PaginationParams
+from app.core.security import require_permissions
+from app.models.auth import User
+from app.models.fleet import FuelRecord, VehicleMaintenanceRecord
+from app.schemas.fleet import (
+    FuelRecordCreate,
+    FuelRecordResponse,
+    MaintenanceCreate,
+    MaintenanceResponse,
+    VehicleCreate,
+    VehicleOperatingCostSummary,
+    VehicleResponse,
+    VehicleTypeCreate,
+    VehicleTypeResponse,
+    VehicleUpdate,
+)
+from app.services.fleet_service import (
+    add_fuel_record,
+    add_maintenance_record,
+    create_vehicle,
+    create_vehicle_type,
+    get_vehicle,
+    get_vehicle_operating_costs,
+    list_vehicle_types,
+    list_vehicles,
+    update_vehicle,
+)
+
+router = APIRouter(prefix="/fleet")
+
+
+@router.get("/vehicle-types", response_model=list[VehicleTypeResponse])
+def get_vehicle_types(
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> list[VehicleTypeResponse]:
+    return [
+        VehicleTypeResponse.model_validate(vt)
+        for vt in list_vehicle_types(db, organization_id=current_user.organization_id)
+    ]
+
+
+@router.post("/vehicle-types", response_model=VehicleTypeResponse, status_code=status.HTTP_201_CREATED)
+def post_vehicle_type(
+    payload: VehicleTypeCreate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> VehicleTypeResponse:
+    return create_vehicle_type(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/vehicles", response_model=PaginatedResponse[VehicleResponse])
+def get_vehicles(
+    status_filter: str | None = Query(default=None, alias="status"),
+    pagination: PaginationParams = Depends(),
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[VehicleResponse]:
+    rows, meta = list_vehicles(
+        db,
+        organization_id=current_user.organization_id,
+        pagination=pagination,
+        status_filter=status_filter,
+    )
+    return PaginatedResponse[VehicleResponse](
+        items=[VehicleResponse.model_validate(v) for v in rows],
+        meta=meta,
+    )
+
+
+@router.post("/vehicles", response_model=VehicleResponse, status_code=status.HTTP_201_CREATED)
+def post_vehicle(
+    payload: VehicleCreate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> VehicleResponse:
+    return create_vehicle(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/vehicles/{vehicle_id}", response_model=VehicleResponse)
+def get_vehicle_detail(
+    vehicle_id: str,
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> VehicleResponse:
+    return get_vehicle(db, organization_id=current_user.organization_id, vehicle_id=vehicle_id)
+
+
+@router.patch("/vehicles/{vehicle_id}", response_model=VehicleResponse)
+def patch_vehicle(
+    vehicle_id: str,
+    payload: VehicleUpdate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> VehicleResponse:
+    return update_vehicle(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        vehicle_id=vehicle_id,
+        payload=payload,
+    )
+
+
+@router.get("/vehicles/{vehicle_id}/maintenance", response_model=list[MaintenanceResponse])
+def get_vehicle_maintenance(
+    vehicle_id: str,
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> list[MaintenanceResponse]:
+    get_vehicle(db, organization_id=current_user.organization_id, vehicle_id=vehicle_id)
+    rows = (
+        db.execute(
+            select(VehicleMaintenanceRecord)
+            .where(
+                VehicleMaintenanceRecord.organization_id == current_user.organization_id,
+                VehicleMaintenanceRecord.vehicle_id == vehicle_id,
+            )
+            .order_by(VehicleMaintenanceRecord.service_date.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return [MaintenanceResponse.model_validate(m) for m in rows]
+
+
+@router.post("/vehicles/{vehicle_id}/maintenance", response_model=MaintenanceResponse, status_code=status.HTTP_201_CREATED)
+def post_vehicle_maintenance(
+    vehicle_id: str,
+    payload: MaintenanceCreate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> MaintenanceResponse:
+    return add_maintenance_record(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        vehicle_id=vehicle_id,
+        payload=payload,
+    )
+
+
+@router.get("/vehicles/{vehicle_id}/fuel", response_model=list[FuelRecordResponse])
+def get_vehicle_fuel(
+    vehicle_id: str,
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> list[FuelRecordResponse]:
+    get_vehicle(db, organization_id=current_user.organization_id, vehicle_id=vehicle_id)
+    rows = (
+        db.execute(
+            select(FuelRecord)
+            .where(
+                FuelRecord.organization_id == current_user.organization_id,
+                FuelRecord.vehicle_id == vehicle_id,
+            )
+            .order_by(FuelRecord.fuel_date.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return [FuelRecordResponse.model_validate(f) for f in rows]
+
+
+@router.post("/vehicles/{vehicle_id}/fuel", response_model=FuelRecordResponse, status_code=status.HTTP_201_CREATED)
+def post_vehicle_fuel(
+    vehicle_id: str,
+    payload: FuelRecordCreate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> FuelRecordResponse:
+    return add_fuel_record(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        vehicle_id=vehicle_id,
+        payload=payload,
+    )
+
+
+@router.get("/vehicles/{vehicle_id}/costs", response_model=VehicleOperatingCostSummary)
+def get_vehicle_costs(
+    vehicle_id: str,
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> VehicleOperatingCostSummary:
+    return get_vehicle_operating_costs(
+        db, organization_id=current_user.organization_id, vehicle_id=vehicle_id
+    )
