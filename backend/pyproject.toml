@@ -1,0 +1,17 @@
+[project]
+name = "supplysync-backend"
+version = "0.1.0"
+description = "SupplySync Enterprise Supply Chain Management & Logistics Intelligence Backend"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra -q"
+filterwarnings = [
+    "ignore::DeprecationWarning:passlib.*",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["tests/*", "alembic/*"]
