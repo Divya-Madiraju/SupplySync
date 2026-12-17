@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class VehicleTypeCreate(BaseModel):
@@ -138,3 +138,76 @@ class VehicleOperatingCostSummary(BaseModel):
     total_fuel_liters: Decimal
     maintenance_count: int
     fuel_fill_count: int
+
+
+class DriverCreate(BaseModel):
+    transporter_id: Optional[str] = None
+    employee_code: str = Field(min_length=2, max_length=40)
+    full_name: str = Field(min_length=2, max_length=140)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    email: Optional[EmailStr] = None
+    license_number: str = Field(min_length=3, max_length=64)
+    license_class: str = Field(default="CDL-A", max_length=24)
+    license_expiry_date: date
+    notes: Optional[str] = None
+
+
+class DriverUpdate(BaseModel):
+    availability_status: Optional[str] = Field(
+        default=None, pattern="^(available|on_duty|off_duty|on_leave)$"
+    )
+    safety_score: Optional[Decimal] = Field(default=None, ge=0, le=100)
+    on_time_rate: Optional[Decimal] = Field(default=None, ge=0, le=100)
+    license_expiry_date: Optional[date] = None
+    is_active: Optional[bool] = None
+    notes: Optional[str] = None
+
+
+class DriverDocumentCreate(BaseModel):
+    document_type: str = Field(pattern="^(cdl|medical_card|hazmat_endorsement|background_check)$")
+    document_number: str = Field(min_length=2, max_length=64)
+    issued_date: Optional[date] = None
+    expiry_date: Optional[date] = None
+
+
+class DriverDocumentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    driver_id: str
+    document_type: str
+    document_number: str
+    issued_date: Optional[date]
+    expiry_date: Optional[date]
+    verification_status: str
+
+
+class DriverResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    transporter_id: Optional[str]
+    employee_code: str
+    full_name: str
+    phone: Optional[str]
+    email: Optional[str]
+    license_number: str
+    license_class: str
+    license_expiry_date: date
+    availability_status: str
+    safety_score: Decimal
+    on_time_rate: Decimal
+    is_active: bool
+    pii_redacted: bool = False
+    documents: list[DriverDocumentResponse] = []
+    created_at: datetime
+
+
+class DriverComplianceAlert(BaseModel):
+    driver_id: str
+    employee_code: str
+    full_name: str
+    alert_type: str
+    expiry_date: date
+    days_remaining: int

@@ -12,6 +12,12 @@ from app.core.security import require_permissions
 from app.models.auth import User
 from app.models.fleet import FuelRecord, VehicleMaintenanceRecord
 from app.schemas.fleet import (
+    DriverComplianceAlert,
+    DriverCreate,
+    DriverDocumentCreate,
+    DriverDocumentResponse,
+    DriverResponse,
+    DriverUpdate,
     FuelRecordCreate,
     FuelRecordResponse,
     MaintenanceCreate,
@@ -24,14 +30,21 @@ from app.schemas.fleet import (
     VehicleUpdate,
 )
 from app.services.fleet_service import (
+    add_driver_document,
     add_fuel_record,
     add_maintenance_record,
+    create_driver,
     create_vehicle,
     create_vehicle_type,
+    get_driver_orm,
     get_vehicle,
     get_vehicle_operating_costs,
+    list_driver_compliance_alerts,
+    list_drivers,
     list_vehicle_types,
     list_vehicles,
+    serialize_driver_for_user,
+    update_driver,
     update_vehicle,
 )
 
@@ -205,4 +218,88 @@ def get_vehicle_costs(
 ) -> VehicleOperatingCostSummary:
     return get_vehicle_operating_costs(
         db, organization_id=current_user.organization_id, vehicle_id=vehicle_id
+    )
+
+
+@router.get("/drivers/compliance-alerts", response_model=list[DriverComplianceAlert])
+def get_driver_compliance_alerts(
+    days_ahead: int = Query(default=30, ge=1, le=365),
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> list[DriverComplianceAlert]:
+    return list_driver_compliance_alerts(
+        db, organization_id=current_user.organization_id, days_ahead=days_ahead
+    )
+
+
+@router.get("/drivers", response_model=PaginatedResponse[DriverResponse])
+def get_drivers(
+    availability_status: str | None = Query(default=None),
+    pagination: PaginationParams = Depends(),
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[DriverResponse]:
+    rows, meta = list_drivers(
+        db,
+        organization_id=current_user.organization_id,
+        viewer=current_user,
+        pagination=pagination,
+        availability_status=availability_status,
+    )
+    return PaginatedResponse[DriverResponse](items=rows, meta=meta)
+
+
+@router.post("/drivers", response_model=DriverResponse, status_code=status.HTTP_201_CREATED)
+def post_driver(
+    payload: DriverCreate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> DriverResponse:
+    return create_driver(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/drivers/{driver_id}", response_model=DriverResponse)
+def get_driver_detail(
+    driver_id: str,
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> DriverResponse:
+    d = get_driver_orm(db, organization_id=current_user.organization_id, driver_id=driver_id)
+    return serialize_driver_for_user(d, current_user)
+
+
+@router.patch("/drivers/{driver_id}", response_model=DriverResponse)
+def patch_driver(
+    driver_id: str,
+    payload: DriverUpdate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> DriverResponse:
+    return update_driver(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        driver_id=driver_id,
+        payload=payload,
+    )
+
+
+@router.post("/drivers/{driver_id}/documents", response_model=DriverDocumentResponse, status_code=status.HTTP_201_CREATED)
+def post_driver_document(
+    driver_id: str,
+    payload: DriverDocumentCreate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> DriverDocumentResponse:
+    return add_driver_document(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        driver_id=driver_id,
+        payload=payload,
     )

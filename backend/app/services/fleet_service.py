@@ -2,16 +2,30 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
+from app.core.security import get_user_permission_codes
 from app.models.auth import User
-from app.models.fleet import FuelRecord, Vehicle, VehicleMaintenanceRecord, VehicleType
+from app.models.fleet import (
+    Driver,
+    DriverDocument,
+    FuelRecord,
+    Vehicle,
+    VehicleMaintenanceRecord,
+    VehicleType,
+)
 from app.schemas.fleet import (
+    DriverComplianceAlert,
+    DriverCreate,
+    DriverDocumentCreate,
+    DriverResponse,
+    DriverUpdate,
     FuelRecordCreate,
     MaintenanceCreate,
     VehicleCreate,
@@ -280,3 +294,186 @@ def get_vehicle_operating_costs(
         maintenance_count=len(maint),
         fuel_fill_count=len(fuel),
     )
+
+
+def _mask_string(val: str | None) -> str | None:
+    if not val:
+        return val
+    if len(val) <= 4:
+        return "****"
+    return f"{'*' * (len(val) - 4)}{val[-4:]}"
+
+
+def serialize_driver_for_user(driver: Driver, viewer: User) -> DriverResponse:
+    """Apply RBAC PII redaction when viewer lacks drivers:pii_read."""
+    can_view_pii = viewer.is_org_admin or ("drivers:pii_read" in get_user_permission_codes(viewer))
+    resp = DriverResponse.model_validate(driver)
+    if not can_view_pii:
+        resp.phone = _mask_string(resp.phone)
+        resp.email = "***@redacted" if resp.email else None
+        resp.license_number = _mask_string(resp.license_number) or "****"
+        resp.pii_redacted = True
+        for doc in resp.documents:
+            doc.document_number = _mask_string(doc.document_number) or "****"
+    return resp
+
+
+def create_driver(
+    db: Session, *, organization_id: str, actor: User, payload: DriverCreate
+) -> DriverResponse:
+    code = payload.employee_code.strip().upper()
+    dup = db.execute(
+        select(Driver.id).where(Driver.organization_id == organization_id, Driver.employee_code == code)
+    ).scalar_one_or_none()
+    if dup:
+        raise ConflictError("Driver employee_code already exists", details={"employee_code": code})
+
+    driver = Driver(
+        organization_id=organization_id,
+        transporter_id=payload.transporter_id,
+        employee_code=code,
+        full_name=payload.full_name.strip(),
+        phone=payload.phone,
+        email=payload.email.lower() if payload.email else None,
+        license_number=payload.license_number.strip().upper(),
+        license_class=payload.license_class.strip().upper(),
+        license_expiry_date=payload.license_expiry_date,
+        notes=payload.notes,
+    )
+    db.add(driver)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="fleet.driver_created",
+        entity_type="driver",
+        entity_id=driver.id,
+        details={"employee_code": code},
+    )
+    db.commit()
+    db.refresh(driver)
+    return serialize_driver_for_user(driver, actor)
+
+
+def get_driver_orm(db: Session, *, organization_id: str, driver_id: str) -> Driver:
+    d = db.execute(
+        select(Driver)
+        .where(Driver.organization_id == organization_id, Driver.id == driver_id)
+        .options(selectinload(Driver.documents))
+    ).scalar_one_or_none()
+    if d is None:
+        raise NotFoundError("Driver not found")
+    return d
+
+
+def list_drivers(
+    db: Session,
+    *,
+    organization_id: str,
+    viewer: User,
+    pagination: PaginationParams,
+    availability_status: str | None = None,
+) -> tuple[list[DriverResponse], PaginationMeta]:
+    stmt = (
+        select(Driver)
+        .where(Driver.organization_id == organization_id)
+        .options(selectinload(Driver.documents))
+    )
+    if availability_status:
+        stmt = stmt.where(Driver.availability_status == availability_status)
+    stmt = stmt.order_by(Driver.full_name.asc())
+    rows, meta = paginate_select(db, stmt, pagination)
+    return [serialize_driver_for_user(d, viewer) for d in rows], meta
+
+
+def update_driver(
+    db: Session, *, organization_id: str, actor: User, driver_id: str, payload: DriverUpdate
+) -> DriverResponse:
+    d = get_driver_orm(db, organization_id=organization_id, driver_id=driver_id)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(d, field, value)
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="fleet.driver_updated",
+        entity_type="driver",
+        entity_id=d.id,
+    )
+    db.commit()
+    db.refresh(d)
+    return serialize_driver_for_user(d, actor)
+
+
+def add_driver_document(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    driver_id: str,
+    payload: DriverDocumentCreate,
+) -> DriverDocument:
+    d = get_driver_orm(db, organization_id=organization_id, driver_id=driver_id)
+    doc = DriverDocument(
+        organization_id=organization_id,
+        driver_id=d.id,
+        document_type=payload.document_type,
+        document_number=payload.document_number.strip().upper(),
+        issued_date=payload.issued_date,
+        expiry_date=payload.expiry_date,
+    )
+    db.add(doc)
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="fleet.driver_document_added",
+        entity_type="driver_document",
+        entity_id=doc.id,
+    )
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+def list_driver_compliance_alerts(
+    db: Session, *, organization_id: str, days_ahead: int = 30
+) -> list[DriverComplianceAlert]:
+    today = date.today()
+    cutoff = today + timedelta(days=days_ahead)
+    drivers = (
+        db.execute(
+            select(Driver)
+            .where(Driver.organization_id == organization_id, Driver.is_active.is_(True))
+            .options(selectinload(Driver.documents))
+        )
+        .scalars()
+        .all()
+    )
+    alerts: list[DriverComplianceAlert] = []
+    for d in drivers:
+        if d.license_expiry_date <= cutoff:
+            alerts.append(
+                DriverComplianceAlert(
+                    driver_id=d.id,
+                    employee_code=d.employee_code,
+                    full_name=d.full_name,
+                    alert_type=f"license_{d.license_class}",
+                    expiry_date=d.license_expiry_date,
+                    days_remaining=(d.license_expiry_date - today).days,
+                )
+            )
+        for doc in d.documents:
+            if doc.expiry_date and doc.expiry_date <= cutoff:
+                alerts.append(
+                    DriverComplianceAlert(
+                        driver_id=d.id,
+                        employee_code=d.employee_code,
+                        full_name=d.full_name,
+                        alert_type=f"document_{doc.document_type}",
+                        expiry_date=doc.expiry_date,
+                        days_remaining=(doc.expiry_date - today).days,
+                    )
+                )
+    return sorted(alerts, key=lambda a: a.days_remaining)
