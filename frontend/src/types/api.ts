@@ -82,3 +82,37 @@ export interface ReadinessResponse {
   };
   environment: string;
 }
+
+export interface ProductCategory {
+  id: string;
+  organization_id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  parent_id?: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Product {
+  id: string;
+  organization_id: string;
+  category_id?: string | null;
+  sku: string;
+  name: string;
+  description?: string | null;
+  unit_of_measure: string;
+  unit_cost: string;
+  unit_price: string;
+  weight_kg?: string | null;
+  volume_cbm?: string | null;
+  lead_time_days: number;
+  reorder_point: number;
+  safety_stock: number;
+  is_cold_chain: boolean;
+  is_hazardous: boolean;
+  requires_batch_tracking: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}

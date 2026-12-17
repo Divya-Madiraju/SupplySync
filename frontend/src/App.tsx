@@ -6,6 +6,7 @@ import { AdminPage } from "./pages/AdminPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
+import { ProductsPage } from "./pages/ProductsPage";
 
 const AppRoutes: React.FC = () => {
   const { user, loading } = useAuth();
@@ -44,15 +45,7 @@ const AppRoutes: React.FC = () => {
             />
           }
         />
-        <Route
-          path="/products"
-          element={
-            <ModulePlaceholderPage
-              title="Product Catalog"
-              description="SKUs, categories, pricing, and lead-time specifications"
-            />
-          }
-        />
+        <Route path="/products" element={<ProductsPage />} />
         <Route
           path="/warehouses"
           element={
