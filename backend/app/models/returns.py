@@ -1,0 +1,70 @@
+"""Reverse Logistics ORM models: RMAs and return line items."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Optional
+
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base, TenantMixin, TimestampMixin, generate_uuid, utc_now
+
+
+class ReturnAuthorization(Base, TimestampMixin, TenantMixin):
+    """Return Merchandise Authorization (RMA) tracking reverse logistics flow."""
+
+    __tablename__ = "return_authorizations"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "rma_number", name="uq_rma_org_num"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    rma_number: Mapped[str] = mapped_column(String(50), nullable=False)
+    shipment_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("shipments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    return_shipment_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("shipments.id", ondelete="SET NULL"), nullable=True
+    )
+    warehouse_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("warehouses.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    supplier_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    return_type: Mapped[str] = mapped_column(String(32), nullable=False, default="customer_return")
+    reason_code: Mapped[str] = mapped_column(String(48), nullable=False, default="defective")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="requested")
+    estimated_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    actual_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    items: Mapped[list["ReturnItem"]] = relationship(
+        back_populates="rma", cascade="all, delete-orphan"
+    )
+
+
+class ReturnItem(Base, TenantMixin):
+    """Line item returned under an RMA with condition and disposition tracking."""
+
+    __tablename__ = "return_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    rma_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("return_authorizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    product_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    sku_snapshot: Mapped[str] = mapped_column(String(64), nullable=False)
+    lot_number: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    quantity_returned: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    condition_reported: Mapped[str] = mapped_column(String(32), nullable=False, default="damaged")
+    disposition: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+
+    rma: Mapped["ReturnAuthorization"] = relationship(back_populates="items")

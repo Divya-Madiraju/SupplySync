@@ -55,6 +55,7 @@ from app.models.quality import (
     QualityDefect,
     QualityInspection,
 )
+from app.models.returns import ReturnAuthorization, ReturnItem
 from app.models.route import Route, RouteStop
 from app.models.shipment import (
     Shipment,
@@ -111,6 +112,8 @@ __all__ = [
     "RegulatoryDocument",
     "SupplierAudit",
     "ComplianceViolation",
+    "ReturnAuthorization",
+    "ReturnItem",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",
