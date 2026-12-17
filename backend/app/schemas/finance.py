@@ -82,3 +82,8 @@ class PayablesSummaryResponse(BaseModel):
     pending_payments_amount: Decimal
     paid_payments_total: Decimal
     total_outstanding_payables: Decimal
+
+
+class PaymentExecuteRequest(BaseModel):
+    reference_code: Optional[str] = Field(default=None, max_length=80)
+    notes: Optional[str] = None
