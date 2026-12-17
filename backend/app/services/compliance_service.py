@@ -27,6 +27,7 @@ from app.models.supplier import Supplier
 from app.schemas.compliance import (
     CertificationCreate,
     ComplianceChecklistCreate,
+    ComplianceDashboardSummary,
     ComplianceProfileCreate,
     ComplianceRuleCreate,
     ComplianceViolationCreate,
@@ -607,3 +608,45 @@ def update_violation(
     db.commit()
     db.refresh(viol)
     return viol
+
+
+def get_compliance_dashboard(
+    db: Session,
+    *,
+    organization_id: str,
+) -> ComplianceDashboardSummary:
+    profiles = (
+        db.execute(
+            select(SupplierComplianceProfile).where(
+                SupplierComplianceProfile.organization_id == organization_id
+            )
+        )
+        .scalars()
+        .all()
+    )
+    rules = (
+        db.execute(
+            select(ComplianceRule).where(
+                ComplianceRule.organization_id == organization_id,
+                ComplianceRule.is_active.is_(True),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    expiring = list_expiring_certifications(db, organization_id=organization_id, within_days=60)
+    audits = list_supplier_audits(db, organization_id=organization_id)
+    violations = list_violations(db, organization_id=organization_id)
+
+    open_v = [v for v in violations if v.status != "verified_closed"]
+    return ComplianceDashboardSummary(
+        total_profiles=len(profiles),
+        compliant_profiles=sum(1 for p in profiles if p.compliance_status == "compliant"),
+        non_compliant_profiles=sum(1 for p in profiles if p.compliance_status == "non_compliant"),
+        pending_profiles=sum(1 for p in profiles if p.compliance_status == "pending_review"),
+        active_rules=len(rules),
+        expiring_certifications_60d=len(expiring),
+        total_audits=len(audits),
+        open_violations=len(open_v),
+        critical_violations=sum(1 for v in open_v if v.severity == "critical"),
+    )

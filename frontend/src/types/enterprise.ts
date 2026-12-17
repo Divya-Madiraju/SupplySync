@@ -162,3 +162,66 @@ export interface CorrectiveAction {
   status: string;
   verified_at?: string | null;
 }
+
+export interface ComplianceRule {
+  id: string;
+  rule_code: string;
+  title: string;
+  jurisdiction: string;
+  category: string;
+  severity: string;
+  is_active: boolean;
+}
+
+export interface SupplierComplianceProfile {
+  id: string;
+  supplier_id: string;
+  compliance_status: string;
+  risk_classification: string;
+  approval_status: string;
+  checklist_score: string;
+  last_reviewed_at?: string | null;
+}
+
+export interface ExpiringCertificationAlert {
+  certification_id: string;
+  supplier_id: string;
+  certification_name: string;
+  certificate_number: string;
+  expiry_date: string;
+  days_remaining: number;
+}
+
+export interface ComplianceDashboardSummary {
+  total_profiles: number;
+  compliant_profiles: number;
+  non_compliant_profiles: number;
+  pending_profiles: number;
+  active_rules: number;
+  expiring_certifications_60d: number;
+  total_audits: number;
+  open_violations: number;
+  critical_violations: number;
+}
+
+export interface SupplierAudit {
+  id: string;
+  audit_number: string;
+  supplier_id: string;
+  audit_type: string;
+  scheduled_date: string;
+  completed_date?: string | null;
+  lead_auditor: string;
+  score?: string | null;
+  status: string;
+}
+
+export interface ComplianceViolation {
+  id: string;
+  audit_id?: string | null;
+  supplier_id: string;
+  severity: string;
+  description: string;
+  corrective_action?: string | null;
+  status: string;
+}

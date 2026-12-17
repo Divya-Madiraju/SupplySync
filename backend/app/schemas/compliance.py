@@ -200,3 +200,15 @@ class ComplianceViolationResponse(BaseModel):
     due_date: Optional[date]
     status: str
     created_at: datetime
+
+
+class ComplianceDashboardSummary(BaseModel):
+    total_profiles: int
+    compliant_profiles: int
+    non_compliant_profiles: int
+    pending_profiles: int
+    active_rules: int
+    expiring_certifications_60d: int
+    total_audits: int
+    open_violations: int
+    critical_violations: int
