@@ -61,6 +61,9 @@ class TradeShipmentRecord(Base, TimestampMixin, TenantMixin):
     documents: Mapped[list["TradeDocument"]] = relationship(
         back_populates="trade_shipment", cascade="all, delete-orphan"
     )
+    compliance_checks: Mapped[list["TradeComplianceCheck"]] = relationship(
+        back_populates="trade_shipment", cascade="all, delete-orphan"
+    )
 
 
 class CustomsMilestone(Base, TenantMixin):
@@ -124,3 +127,24 @@ class TradeDocument(Base, TimestampMixin, TenantMixin):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     trade_shipment: Mapped["TradeShipmentRecord"] = relationship(back_populates="documents")
+
+
+class TradeComplianceCheck(Base, TenantMixin):
+    """International trade compliance screening (restricted party, dual-use HS, embargo)."""
+
+    __tablename__ = "trade_compliance_checks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    trade_shipment_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trade_shipments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    checked_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    screening_type: Mapped[str] = mapped_column(String(40), nullable=False, default="restricted_party")
+    jurisdiction: Mapped[str] = mapped_column(String(40), nullable=False, default="GLOBAL")
+    result: Mapped[str] = mapped_column(String(24), nullable=False, default="clear")
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    trade_shipment: Mapped["TradeShipmentRecord"] = relationship(back_populates="compliance_checks")

@@ -162,3 +162,26 @@ class TradeDocumentResponse(BaseModel):
     verified: bool
     notes: Optional[str]
     created_at: datetime
+
+
+class TradeComplianceCheckCreate(BaseModel):
+    screening_type: str = Field(
+        default="restricted_party",
+        pattern="^(restricted_party|dual_use_hs|embargo_corridor|origin_verification)$",
+    )
+    jurisdiction: str = Field(default="GLOBAL", min_length=2, max_length=40)
+    result: str = Field(default="clear", pattern="^(clear|review_required|blocked)$")
+    notes: Optional[str] = None
+
+
+class TradeComplianceCheckResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    trade_shipment_id: str
+    checked_by_user_id: Optional[str]
+    screening_type: str
+    jurisdiction: str
+    result: str
+    notes: Optional[str]
+    checked_at: datetime
