@@ -4,7 +4,7 @@ SupplySync uses PostgreSQL as its primary relational database, managed via SQLAl
 
 > **PostgreSQL Constraint Note**: `alembic_version.version_num` uses `VARCHAR(32)` in PostgreSQL, so all Alembic revision IDs must be `<= 32` characters.
 
-## Migration Chain (`0001` – `0018`)
+## Migration Chain (`0001` – `0039`)
 
 | Revision File | Phase | Domain Coverage |
 |---|---|---|
@@ -26,6 +26,27 @@ SupplySync uses PostgreSQL as its primary relational database, managed via SQLAl
 | `0016_delivery_exceptions.py` | Phase 3 | `delivery_exceptions` |
 | `0017_freight_costs.py` | Phase 3 | `freight_rates`, `transportation_expenses` |
 | `0018_freight_invoices.py` | Phase 3 | `freight_invoices` (estimated vs. billed variance auditing) |
+| `0019_contract_lifecycle.py` | Phase 4 | `supplier_contracts` lifecycle columns, `contract_versions`, `contract_documents`, `contract_audit_events` |
+| `0020_contract_sla_monitoring.py` | Phase 4 | `contract_slas`, `contract_sla_metrics` |
+| `0021_quality_inspections.py` | Phase 4 | `quality_inspections`, `inspection_checklist_items` |
+| `0022_quality_defects.py` | Phase 4 | `quality_defects` |
+| `0023_corrective_actions_capa.py` | Phase 4 | `corrective_action_requests` |
+| `0024_compliance_management.py` | Phase 4 | `compliance_rules`, `supplier_compliance_profiles`, `compliance_checklist_records` |
+| `0025_certification_tracking.py` | Phase 4 | `supplier_certifications`, `regulatory_documents` |
+| `0026_supplier_audits.py` | Phase 4 | `supplier_audits`, `compliance_violations` |
+| `0027_reverse_logistics.py` | Phase 4 | `return_authorizations`, `return_items` |
+| `0028_return_inspections.py` | Phase 4 | `return_inspections` |
+| `0029_repair_refurbishment.py` | Phase 4 | `repair_refurbishment_orders` |
+| `0030_disposal_and_return_costs.py` | Phase 4 | `disposal_records` |
+| `0031_import_export_trade.py` | Phase 4 | `trade_shipments`, `customs_milestones` |
+| `0032_customs_documents.py` | Phase 4 | `customs_declarations`, `trade_documents` |
+| `0033_trade_compliance.py` | Phase 4 | `trade_compliance_checks` |
+| `0034_supply_chain_finance.py` | Phase 4 | `vendor_payments`, `payment_schedules` |
+| `0035_finance_reconciliation.py` | Phase 4 | `invoice_reconciliations` |
+| `0036_traceability_recalls.py` | Phase 4 | `batch_origin_records`, `traceability_events` |
+| `0037_product_recalls.py` | Phase 4 | `product_recalls`, `recall_batch_impacts`, `recall_notifications` |
+| `0038_cold_chain_monitoring.py` | Phase 4 | `cold_chain_profiles`, `temperature_readings`, `temperature_excursion_alerts` |
+| `0039_distribution_network.py` | Phase 4 | `distribution_zones`, `distribution_center_profiles`, `network_transfer_plans` |
 
 ## Tenant Isolation & Security Model
 

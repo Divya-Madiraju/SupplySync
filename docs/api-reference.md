@@ -48,3 +48,15 @@ Base prefix: `/api/v1` (except `/api/v1/health` and `/api/v1/ready` health probe
 
 ### Logistics Analytics & Dashboard (`logistics.py`)
 - `GET /logistics/analytics` · `GET /logistics/dashboard`
+
+## Phase 4 Enterprise Operations, Quality, Compliance & Finance Modules
+
+- **Contracts (`contracts.py`)**: `GET/POST /contracts`, `GET /contracts/{id}`, `/submit`, `/approve`, `/reject`, `/versions`, `/documents`, `/slas`, `/sla-metrics`, `/performance`, `/expiring`, `/renew`
+- **Quality Control (`quality.py`)**: `GET/POST /quality/inspections`, `GET /quality/inspections/{id}`, `/defects`, `GET /quality/suppliers/{id}/scorecard`, `/sync-scorecard`, `GET/POST /quality/capa`, `GET /quality/audit-report`
+- **Compliance & Audits (`compliance.py`)**: `GET/POST /compliance/rules`, `GET/POST /compliance/profiles`, `/checklist`, `GET/POST /compliance/certifications`, `/certifications/expiring`, `/documents`, `/audits`, `/violations`, `GET /compliance/dashboard`
+- **Reverse Logistics (`returns.py`)**: `GET/POST /returns/rmas`, `/approve`, `/reject`, `/receive`, `/replace`, `/inspect`, `GET/POST /returns/repairs`, `GET/POST /returns/disposals`, `GET /returns/analytics`
+- **Import & Export Trade (`trade.py`)**: `GET/POST /trade/shipments`, `/imports`, `/exports`, `/milestones`, `/declarations`, `/documents`, `/documents/{id}/verify`, `/compliance-check`, `/international-suppliers`, `/analytics` *(internal records; no direct customs government API connection)*
+- **Supply Chain Finance (`finance.py`)**: `GET /finance/payables`, `GET/POST /finance/payments`, `/approve`, `/execute`, `/cancel`, `GET/POST /finance/schedules`, `GET /finance/reconciliations`, `POST /finance/reconciliations/purchase-invoice/{id}`, `/freight-invoice/{id}`, `GET/POST /finance/budgets`, `GET /finance/report`
+- **Traceability & Recalls (`traceability.py`)**: `GET/POST /traceability/batches`, `/batches/{id}/lineage`, `/events`, `GET/POST /traceability/recalls`, `/notifications`, `/resolve`
+- **Cold Chain (`coldchain.py`)**: `GET/POST /coldchain/profiles`, `GET/POST /coldchain/readings` *(simulated telemetry explicitly flagged `is_simulated = true`)*, `GET /coldchain/alerts`, `/acknowledge`, `GET /coldchain/compliance-report`
+- **Distribution Network (`network.py`)**: `GET/POST /network/zones`, `GET/POST /network/centers`, `GET/POST /network/transfers`, `/dispatch`, `GET /network/analytics`
