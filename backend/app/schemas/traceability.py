@@ -77,3 +77,66 @@ class BatchLineageReportResponse(BaseModel):
     warehouse_name: Optional[str] = None
     inventory_on_hand: Optional[int] = None
     linked_shipments: list[str] = []
+
+
+class RecallNotificationCreate(BaseModel):
+    recipient_type: str = Field(
+        default="warehouse", pattern="^(warehouse|customer|supplier|regulator)$"
+    )
+    recipient_name: str = Field(min_length=2, max_length=160)
+    channel: str = Field(default="in_app", pattern="^(in_app|email)$")
+
+
+class RecallNotificationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    recall_id: str
+    recipient_type: str
+    recipient_name: str
+    channel: str
+    acknowledged: bool
+    sent_at: datetime
+
+
+class RecallBatchImpactResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    recall_id: str
+    batch_id: str
+    affected_quantity: int
+    quarantined: bool
+    disposition_status: str
+
+
+class ProductRecallCreate(BaseModel):
+    recall_number: Optional[str] = Field(default=None, max_length=50)
+    title: str = Field(min_length=3, max_length=200)
+    product_id: str
+    severity: str = Field(default="class_ii", pattern="^(class_i|class_ii|class_iii|voluntary)$")
+    reason: str = Field(min_length=5)
+    batch_ids: list[str] = Field(default_factory=list)
+
+
+class RecallResolveRequest(BaseModel):
+    resolution_summary: str = Field(min_length=5)
+
+
+class ProductRecallResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    recall_number: str
+    title: str
+    product_id: str
+    severity: str
+    reason: str
+    status: str
+    initiated_by_user_id: Optional[str]
+    initiated_at: datetime
+    resolved_at: Optional[datetime]
+    resolution_summary: Optional[str]
+    affected_batches: list[RecallBatchImpactResponse] = []
+    notifications: list[RecallNotificationResponse] = []

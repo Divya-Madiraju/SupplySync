@@ -7,19 +7,28 @@ from uuid import uuid4
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.database import utc_now
+from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.procurement import PurchaseOrder
 from app.models.product import Product
 from app.models.shipment import Shipment
 from app.models.supplier import Supplier
-from app.models.traceability import BatchOriginRecord, TraceabilityEvent
+from app.models.traceability import (
+    BatchOriginRecord,
+    ProductRecall,
+    RecallBatchImpact,
+    RecallNotification,
+    TraceabilityEvent,
+)
 from app.models.warehouse_inventory import InventoryItem, Warehouse
 from app.schemas.traceability import (
     BatchLineageReportResponse,
     BatchOriginCreate,
     BatchOriginResponse,
+    ProductRecallCreate,
+    RecallNotificationCreate,
     TraceabilityEventCreate,
 )
 from app.services.auth_service import record_audit_event
@@ -263,3 +272,184 @@ def get_batch_lineage_report(
         inventory_on_hand=inv_qty,
         linked_shipments=shipment_numbers,
     )
+
+
+def list_recalls(
+    db: Session, *, organization_id: str, status_filter: str | None = None
+) -> list[ProductRecall]:
+    stmt = (
+        select(ProductRecall)
+        .where(ProductRecall.organization_id == organization_id)
+        .options(
+            selectinload(ProductRecall.affected_batches),
+            selectinload(ProductRecall.notifications),
+        )
+    )
+    if status_filter:
+        stmt = stmt.where(ProductRecall.status == status_filter)
+    return db.execute(stmt.order_by(ProductRecall.initiated_at.desc())).scalars().all()
+
+
+def get_recall(db: Session, *, organization_id: str, recall_id: str) -> ProductRecall:
+    rec = (
+        db.execute(
+            select(ProductRecall)
+            .where(
+                ProductRecall.organization_id == organization_id,
+                ProductRecall.id == recall_id,
+            )
+            .options(
+                selectinload(ProductRecall.affected_batches),
+                selectinload(ProductRecall.notifications),
+            )
+        )
+        .scalar_one_or_none()
+    )
+    if rec is None:
+        raise NotFoundError("Product recall not found", details={"recall_id": recall_id})
+    return rec
+
+
+def initiate_product_recall(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: ProductRecallCreate,
+) -> ProductRecall:
+    prod = db.execute(
+        select(Product).where(Product.organization_id == organization_id, Product.id == payload.product_id)
+    ).scalar_one_or_none()
+    if prod is None:
+        raise NotFoundError("Product not found", details={"product_id": payload.product_id})
+
+    recall_num = payload.recall_number or f"RCL-{uuid4().hex[:8].upper()}"
+    dup = db.execute(
+        select(ProductRecall).where(
+            ProductRecall.organization_id == organization_id,
+            ProductRecall.recall_number == recall_num,
+        )
+    ).scalar_one_or_none()
+    if dup:
+        raise ConflictError("Recall number already exists", details={"recall_number": recall_num})
+
+    recall = ProductRecall(
+        organization_id=organization_id,
+        recall_number=recall_num,
+        title=payload.title,
+        product_id=payload.product_id,
+        severity=payload.severity,
+        reason=payload.reason,
+        status="quarantine_active" if payload.batch_ids else "initiated",
+        initiated_by_user_id=actor.id,
+    )
+    db.add(recall)
+    db.flush()
+
+    notified_locations: set[str] = set()
+    for bid in payload.batch_ids:
+        batch = get_batch(db, organization_id=organization_id, batch_id=bid)
+        batch.status = "recalled"
+        db.add(
+            RecallBatchImpact(
+                organization_id=organization_id,
+                recall_id=recall.id,
+                batch_id=batch.id,
+                affected_quantity=batch.quantity_produced,
+                quarantined=True,
+                disposition_status="quarantined",
+            )
+        )
+        db.add(
+            TraceabilityEvent(
+                organization_id=organization_id,
+                batch_id=batch.id,
+                stage="recalled",
+                location_name=batch.origin_facility or "Quarantine Hold",
+                warehouse_id=batch.warehouse_id,
+                actor_user_id=actor.id,
+                notes=f"Quarantined under recall {recall_num}",
+            )
+        )
+        if batch.warehouse_id and batch.warehouse_id not in notified_locations:
+            notified_locations.add(batch.warehouse_id)
+            wh = db.execute(select(Warehouse).where(Warehouse.id == batch.warehouse_id)).scalar_one_or_none()
+            if wh:
+                db.add(
+                    RecallNotification(
+                        organization_id=organization_id,
+                        recall_id=recall.id,
+                        recipient_type="warehouse",
+                        recipient_name=wh.name,
+                        channel="in_app",
+                    )
+                )
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="traceability.recall_initiated",
+        entity_type="product_recall",
+        entity_id=recall.id,
+    )
+    db.commit()
+    return get_recall(db, organization_id=organization_id, recall_id=recall.id)
+
+
+def add_recall_notification(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    recall_id: str,
+    payload: RecallNotificationCreate,
+) -> ProductRecall:
+    recall = get_recall(db, organization_id=organization_id, recall_id=recall_id)
+    db.add(
+        RecallNotification(
+            organization_id=organization_id,
+            recall_id=recall.id,
+            recipient_type=payload.recipient_type,
+            recipient_name=payload.recipient_name,
+            channel=payload.channel,
+        )
+    )
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="traceability.recall_notified",
+        entity_type="product_recall",
+        entity_id=recall.id,
+    )
+    db.commit()
+    return get_recall(db, organization_id=organization_id, recall_id=recall.id)
+
+
+def resolve_product_recall(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    recall_id: str,
+    resolution_summary: str,
+) -> ProductRecall:
+    recall = get_recall(db, organization_id=organization_id, recall_id=recall_id)
+    if recall.status in ("resolved", "closed"):
+        raise ValidationDomainError("Recall is already resolved", details={"status": recall.status})
+    recall.status = "resolved"
+    recall.resolved_at = utc_now()
+    recall.resolution_summary = resolution_summary
+    for impact in recall.affected_batches:
+        impact.disposition_status = "cleared"
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="traceability.recall_resolved",
+        entity_type="product_recall",
+        entity_id=recall.id,
+    )
+    db.commit()
+    return get_recall(db, organization_id=organization_id, recall_id=recall.id)

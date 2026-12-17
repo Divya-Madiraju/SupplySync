@@ -78,7 +78,13 @@ from app.models.supplier import (
     SupplierContract,
     SupplierPerformanceRecord,
 )
-from app.models.traceability import BatchOriginRecord, TraceabilityEvent
+from app.models.traceability import (
+    BatchOriginRecord,
+    ProductRecall,
+    RecallBatchImpact,
+    RecallNotification,
+    TraceabilityEvent,
+)
 from app.models.trade import (
     CustomsDeclaration,
     CustomsMilestone,
@@ -142,6 +148,9 @@ __all__ = [
     "InvoiceReconciliation",
     "BatchOriginRecord",
     "TraceabilityEvent",
+    "ProductRecall",
+    "RecallBatchImpact",
+    "RecallNotification",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",

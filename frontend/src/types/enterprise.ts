@@ -487,3 +487,37 @@ export interface BatchLineageReport {
   inventory_on_hand?: number | null;
   linked_shipments: string[];
 }
+
+export interface RecallBatchImpact {
+  id: string;
+  recall_id: string;
+  batch_id: string;
+  affected_quantity: number;
+  quarantined: boolean;
+  disposition_status: string;
+}
+
+export interface RecallNotification {
+  id: string;
+  recall_id: string;
+  recipient_type: string;
+  recipient_name: string;
+  channel: string;
+  acknowledged: boolean;
+  sent_at: string;
+}
+
+export interface ProductRecall {
+  id: string;
+  recall_number: string;
+  title: string;
+  product_id: string;
+  severity: string;
+  reason: string;
+  status: string;
+  initiated_at: string;
+  resolved_at?: string | null;
+  resolution_summary?: string | null;
+  affected_batches: RecallBatchImpact[];
+  notifications: RecallNotification[];
+}
