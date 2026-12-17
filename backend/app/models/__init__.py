@@ -40,6 +40,7 @@ from app.models.procurement import (
     SupplierQuotation,
 )
 from app.models.product import Product, ProductCategory
+from app.models.quality import InspectionChecklistItem, QualityInspection
 from app.models.route import Route, RouteStop
 from app.models.shipment import (
     Shipment,
@@ -85,6 +86,8 @@ __all__ = [
     "ContractAuditEvent",
     "ContractSLA",
     "ContractSLAMetric",
+    "QualityInspection",
+    "InspectionChecklistItem",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",
