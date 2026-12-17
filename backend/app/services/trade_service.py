@@ -1,0 +1,237 @@
+"""Service layer for Import/Export Trade & Customs Management."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from uuid import uuid4
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.core.exceptions import ConflictError, NotFoundError
+from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
+from app.models.auth import User
+from app.models.procurement import PurchaseOrder
+from app.models.shipment import Shipment
+from app.models.supplier import Supplier
+from app.models.trade import CustomsMilestone, TradeShipmentRecord
+from app.schemas.trade import CustomsMilestoneCreate, TradeShipmentCreate, TradeStatusUpdate
+from app.services.auth_service import record_audit_event
+
+
+def list_trade_shipments(
+    db: Session,
+    *,
+    organization_id: str,
+    pagination: PaginationParams,
+    direction: str | None = None,
+    customs_status: str | None = None,
+    search: str | None = None,
+) -> tuple[list[TradeShipmentRecord], PaginationMeta]:
+    stmt = (
+        select(TradeShipmentRecord)
+        .where(TradeShipmentRecord.organization_id == organization_id)
+        .options(selectinload(TradeShipmentRecord.milestones))
+    )
+    if direction:
+        stmt = stmt.where(TradeShipmentRecord.direction == direction)
+    if customs_status:
+        stmt = stmt.where(TradeShipmentRecord.customs_status == customs_status)
+    if search:
+        term = f"%{search.strip()}%"
+        stmt = stmt.where(
+            or_(
+                TradeShipmentRecord.trade_number.ilike(term),
+                TradeShipmentRecord.hs_code.ilike(term),
+                TradeShipmentRecord.broker_name.ilike(term),
+            )
+        )
+    stmt = stmt.order_by(TradeShipmentRecord.created_at.desc())
+    return paginate_select(db, stmt, pagination)
+
+
+def get_trade_shipment(
+    db: Session, *, organization_id: str, trade_id: str
+) -> TradeShipmentRecord:
+    rec = (
+        db.execute(
+            select(TradeShipmentRecord)
+            .where(
+                TradeShipmentRecord.organization_id == organization_id,
+                TradeShipmentRecord.id == trade_id,
+            )
+            .options(selectinload(TradeShipmentRecord.milestones))
+        )
+        .scalar_one_or_none()
+    )
+    if rec is None:
+        raise NotFoundError("Trade shipment record not found", details={"trade_id": trade_id})
+    return rec
+
+
+def create_trade_shipment(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: TradeShipmentCreate,
+) -> TradeShipmentRecord:
+    prefix = "IMP" if payload.direction == "import" else "EXP"
+    trade_number = payload.trade_number or f"{prefix}-{uuid4().hex[:8].upper()}"
+
+    dup = db.execute(
+        select(TradeShipmentRecord).where(
+            TradeShipmentRecord.organization_id == organization_id,
+            TradeShipmentRecord.trade_number == trade_number,
+        )
+    ).scalar_one_or_none()
+    if dup:
+        raise ConflictError("Trade number already exists", details={"trade_number": trade_number})
+
+    if payload.shipment_id:
+        shp = db.execute(
+            select(Shipment).where(
+                Shipment.organization_id == organization_id,
+                Shipment.id == payload.shipment_id,
+            )
+        ).scalar_one_or_none()
+        if shp is None:
+            raise NotFoundError("Linked shipment not found", details={"shipment_id": payload.shipment_id})
+
+    if payload.supplier_id:
+        sup = db.execute(
+            select(Supplier).where(
+                Supplier.organization_id == organization_id,
+                Supplier.id == payload.supplier_id,
+            )
+        ).scalar_one_or_none()
+        if sup is None:
+            raise NotFoundError("Linked supplier not found", details={"supplier_id": payload.supplier_id})
+
+    if payload.purchase_order_id:
+        po = db.execute(
+            select(PurchaseOrder).where(
+                PurchaseOrder.organization_id == organization_id,
+                PurchaseOrder.id == payload.purchase_order_id,
+            )
+        ).scalar_one_or_none()
+        if po is None:
+            raise NotFoundError(
+                "Linked purchase order not found", details={"purchase_order_id": payload.purchase_order_id}
+            )
+
+    duty_amt = payload.estimated_duty_amount
+    if duty_amt is None:
+        duty_amt = (
+            (payload.declared_value * payload.duty_rate_percent / Decimal("100"))
+            .quantize(Decimal("0.01"))
+        )
+
+    rec = TradeShipmentRecord(
+        organization_id=organization_id,
+        trade_number=trade_number,
+        direction=payload.direction,
+        shipment_id=payload.shipment_id,
+        supplier_id=payload.supplier_id,
+        purchase_order_id=payload.purchase_order_id,
+        origin_country=payload.origin_country.upper(),
+        destination_country=payload.destination_country.upper(),
+        port_of_loading=payload.port_of_loading,
+        port_of_discharge=payload.port_of_discharge,
+        incoterm=payload.incoterm,
+        hs_code=payload.hs_code,
+        declared_value=payload.declared_value,
+        duty_rate_percent=payload.duty_rate_percent,
+        estimated_duty_amount=duty_amt,
+        other_charges_amount=payload.other_charges_amount,
+        currency=payload.currency.upper(),
+        customs_status="pending",
+        broker_name=payload.broker_name,
+        notes=payload.notes,
+    )
+    db.add(rec)
+    db.flush()
+
+    db.add(
+        CustomsMilestone(
+            organization_id=organization_id,
+            trade_shipment_id=rec.id,
+            milestone_code="DOSSIER_CREATED",
+            location=payload.port_of_loading,
+            status="completed",
+            notes=f"{payload.direction.upper()} trade dossier registered (internal customs tracking)",
+        )
+    )
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="trade.shipment_created",
+        entity_type="trade_shipment",
+        entity_id=rec.id,
+    )
+    db.commit()
+    return get_trade_shipment(db, organization_id=organization_id, trade_id=rec.id)
+
+
+def add_customs_milestone(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    trade_id: str,
+    payload: CustomsMilestoneCreate,
+) -> TradeShipmentRecord:
+    rec = get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    milestone = CustomsMilestone(
+        organization_id=organization_id,
+        trade_shipment_id=rec.id,
+        milestone_code=payload.milestone_code.upper(),
+        location=payload.location,
+        status=payload.status,
+        notes=payload.notes,
+    )
+    db.add(milestone)
+
+    if payload.customs_status_override:
+        rec.customs_status = payload.customs_status_override
+    elif payload.milestone_code.upper() == "CLEARANCE_RELEASED":
+        rec.customs_status = "cleared"
+    elif payload.milestone_code.upper() == "CUSTOMS_HOLD":
+        rec.customs_status = "inspection_hold"
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="trade.milestone_added",
+        entity_type="trade_shipment",
+        entity_id=rec.id,
+    )
+    db.commit()
+    return get_trade_shipment(db, organization_id=organization_id, trade_id=rec.id)
+
+
+def update_customs_status(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    trade_id: str,
+    payload: TradeStatusUpdate,
+) -> TradeShipmentRecord:
+    rec = get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    rec.customs_status = payload.customs_status
+    if payload.notes:
+        rec.notes = f"{rec.notes or ''}\n{payload.notes}".strip()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="trade.status_updated",
+        entity_type="trade_shipment",
+        entity_id=rec.id,
+    )
+    db.commit()
+    return get_trade_shipment(db, organization_id=organization_id, trade_id=rec.id)
