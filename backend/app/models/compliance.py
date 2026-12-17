@@ -111,3 +111,47 @@ class RegulatoryDocument(Base, TimestampMixin, TenantMixin):
     file_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     expiry_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
+
+
+class SupplierAudit(Base, TimestampMixin, TenantMixin):
+    """Scheduled or completed supplier compliance audit record."""
+
+    __tablename__ = "supplier_audits"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "audit_number", name="uq_sup_audit_org_num"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    audit_number: Mapped[str] = mapped_column(String(50), nullable=False)
+    supplier_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("suppliers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    audit_type: Mapped[str] = mapped_column(String(32), nullable=False, default="on_site")
+    scheduled_date: Mapped[date] = mapped_column(Date, nullable=False)
+    completed_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    lead_auditor: Mapped[str] = mapped_column(String(120), nullable=False)
+    score: Mapped[Optional[Decimal]] = mapped_column(Numeric(5, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="scheduled")
+    findings_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class ComplianceViolation(Base, TimestampMixin, TenantMixin):
+    """Compliance violation finding and corrective action remediation tracker."""
+
+    __tablename__ = "compliance_violations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    audit_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("supplier_audits.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    supplier_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("suppliers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    rule_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("compliance_rules.id", ondelete="SET NULL"), nullable=True
+    )
+    severity: Mapped[str] = mapped_column(String(24), nullable=False, default="high")
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    corrective_action: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")

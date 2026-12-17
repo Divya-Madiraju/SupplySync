@@ -18,9 +18,15 @@ from app.schemas.compliance import (
     ComplianceProfileResponse,
     ComplianceRuleCreate,
     ComplianceRuleResponse,
+    ComplianceViolationCreate,
+    ComplianceViolationResponse,
+    ComplianceViolationUpdate,
     ExpiringCertificationAlert,
     RegulatoryDocumentCreate,
     RegulatoryDocumentResponse,
+    SupplierAuditCreate,
+    SupplierAuditResponse,
+    SupplierAuditUpdate,
 )
 from app.services.compliance_service import (
     approve_compliance_profile,
@@ -28,6 +34,8 @@ from app.services.compliance_service import (
     create_compliance_profile,
     create_compliance_rule,
     create_regulatory_document,
+    create_supplier_audit,
+    create_violation,
     evaluate_compliance_checklist,
     get_compliance_profile,
     list_certifications,
@@ -35,6 +43,10 @@ from app.services.compliance_service import (
     list_compliance_rules,
     list_expiring_certifications,
     list_regulatory_documents,
+    list_supplier_audits,
+    list_violations,
+    update_supplier_audit,
+    update_violation,
 )
 
 router = APIRouter(prefix="/compliance")
@@ -211,5 +223,93 @@ def post_document(
         db,
         organization_id=current_user.organization_id,
         actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/audits", response_model=list[SupplierAuditResponse])
+def get_audits(
+    supplier_id: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("compliance:read")),
+    db: Session = Depends(get_db),
+) -> list[SupplierAuditResponse]:
+    return [
+        SupplierAuditResponse.model_validate(a)
+        for a in list_supplier_audits(
+            db, organization_id=current_user.organization_id, supplier_id=supplier_id
+        )
+    ]
+
+
+@router.post("/audits", response_model=SupplierAuditResponse, status_code=status.HTTP_201_CREATED)
+def post_audit(
+    payload: SupplierAuditCreate,
+    current_user: User = Depends(require_permissions("compliance:write")),
+    db: Session = Depends(get_db),
+) -> SupplierAuditResponse:
+    return create_supplier_audit(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.patch("/audits/{audit_id}", response_model=SupplierAuditResponse)
+def patch_audit(
+    audit_id: str,
+    payload: SupplierAuditUpdate,
+    current_user: User = Depends(require_permissions("compliance:write")),
+    db: Session = Depends(get_db),
+) -> SupplierAuditResponse:
+    return update_supplier_audit(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        audit_id=audit_id,
+        payload=payload,
+    )
+
+
+@router.get("/violations", response_model=list[ComplianceViolationResponse])
+def get_violations(
+    status_filter: str | None = Query(default=None, alias="status"),
+    current_user: User = Depends(require_permissions("compliance:read")),
+    db: Session = Depends(get_db),
+) -> list[ComplianceViolationResponse]:
+    return [
+        ComplianceViolationResponse.model_validate(v)
+        for v in list_violations(
+            db, organization_id=current_user.organization_id, status_filter=status_filter
+        )
+    ]
+
+
+@router.post("/violations", response_model=ComplianceViolationResponse, status_code=status.HTTP_201_CREATED)
+def post_violation(
+    payload: ComplianceViolationCreate,
+    current_user: User = Depends(require_permissions("compliance:write")),
+    db: Session = Depends(get_db),
+) -> ComplianceViolationResponse:
+    return create_violation(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.patch("/violations/{violation_id}", response_model=ComplianceViolationResponse)
+def patch_violation(
+    violation_id: str,
+    payload: ComplianceViolationUpdate,
+    current_user: User = Depends(require_permissions("compliance:write")),
+    db: Session = Depends(get_db),
+) -> ComplianceViolationResponse:
+    return update_violation(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        violation_id=violation_id,
         payload=payload,
     )

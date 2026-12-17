@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -15,7 +16,9 @@ from app.models.auth import User
 from app.models.compliance import (
     ComplianceChecklistRecord,
     ComplianceRule,
+    ComplianceViolation,
     RegulatoryDocument,
+    SupplierAudit,
     SupplierCertification,
     SupplierComplianceProfile,
 )
@@ -26,8 +29,12 @@ from app.schemas.compliance import (
     ComplianceChecklistCreate,
     ComplianceProfileCreate,
     ComplianceRuleCreate,
+    ComplianceViolationCreate,
+    ComplianceViolationUpdate,
     ExpiringCertificationAlert,
     RegulatoryDocumentCreate,
+    SupplierAuditCreate,
+    SupplierAuditUpdate,
 )
 from app.services.auth_service import record_audit_event
 
@@ -415,3 +422,188 @@ def create_regulatory_document(
     db.commit()
     db.refresh(doc)
     return doc
+
+
+def list_supplier_audits(
+    db: Session,
+    *,
+    organization_id: str,
+    supplier_id: str | None = None,
+) -> list[SupplierAudit]:
+    stmt = select(SupplierAudit).where(SupplierAudit.organization_id == organization_id)
+    if supplier_id:
+        stmt = stmt.where(SupplierAudit.supplier_id == supplier_id)
+    return db.execute(stmt.order_by(SupplierAudit.scheduled_date.desc())).scalars().all()
+
+
+def create_supplier_audit(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: SupplierAuditCreate,
+) -> SupplierAudit:
+    sup = db.execute(
+        select(Supplier.id).where(
+            Supplier.id == payload.supplier_id, Supplier.organization_id == organization_id
+        )
+    ).scalar_one_or_none()
+    if sup is None:
+        raise NotFoundError("Supplier not found", details={"supplier_id": payload.supplier_id})
+
+    audit_num = (
+        payload.audit_number.strip().upper()
+        if payload.audit_number
+        else f"AUD-{uuid4().hex[:8].upper()}"
+    )
+    audit = SupplierAudit(
+        organization_id=organization_id,
+        audit_number=audit_num,
+        supplier_id=payload.supplier_id,
+        audit_type=payload.audit_type,
+        scheduled_date=payload.scheduled_date,
+        lead_auditor=payload.lead_auditor.strip(),
+        findings_summary=payload.findings_summary,
+    )
+    db.add(audit)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="compliance.audit_scheduled",
+        entity_type="supplier_audit",
+        entity_id=audit.id,
+    )
+    db.commit()
+    db.refresh(audit)
+    return audit
+
+
+def update_supplier_audit(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    audit_id: str,
+    payload: SupplierAuditUpdate,
+) -> SupplierAudit:
+    audit = db.execute(
+        select(SupplierAudit).where(
+            SupplierAudit.id == audit_id,
+            SupplierAudit.organization_id == organization_id,
+        )
+    ).scalar_one_or_none()
+    if audit is None:
+        raise NotFoundError("Supplier audit not found", details={"audit_id": audit_id})
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(audit, field, value)
+    if payload.status == "completed" and audit.completed_date is None:
+        audit.completed_date = date.today()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="compliance.audit_updated",
+        entity_type="supplier_audit",
+        entity_id=audit.id,
+    )
+    db.commit()
+    db.refresh(audit)
+    return audit
+
+
+def list_violations(
+    db: Session,
+    *,
+    organization_id: str,
+    status_filter: str | None = None,
+) -> list[ComplianceViolation]:
+    stmt = select(ComplianceViolation).where(
+        ComplianceViolation.organization_id == organization_id
+    )
+    if status_filter:
+        stmt = stmt.where(ComplianceViolation.status == status_filter)
+    return db.execute(stmt.order_by(ComplianceViolation.created_at.desc())).scalars().all()
+
+
+def create_violation(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: ComplianceViolationCreate,
+) -> ComplianceViolation:
+    sup = db.execute(
+        select(Supplier.id).where(
+            Supplier.id == payload.supplier_id, Supplier.organization_id == organization_id
+        )
+    ).scalar_one_or_none()
+    if sup is None:
+        raise NotFoundError("Supplier not found", details={"supplier_id": payload.supplier_id})
+
+    viol = ComplianceViolation(
+        organization_id=organization_id,
+        audit_id=payload.audit_id,
+        supplier_id=payload.supplier_id,
+        rule_id=payload.rule_id,
+        severity=payload.severity,
+        description=payload.description.strip(),
+        corrective_action=payload.corrective_action,
+        due_date=payload.due_date,
+    )
+    db.add(viol)
+    db.flush()
+    if payload.severity in ("high", "critical"):
+        profile = db.execute(
+            select(SupplierComplianceProfile).where(
+                SupplierComplianceProfile.organization_id == organization_id,
+                SupplierComplianceProfile.supplier_id == payload.supplier_id,
+            )
+        ).scalar_one_or_none()
+        if profile:
+            profile.risk_classification = payload.severity
+            profile.compliance_status = "non_compliant"
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="compliance.violation_recorded",
+        entity_type="compliance_violation",
+        entity_id=viol.id,
+    )
+    db.commit()
+    db.refresh(viol)
+    return viol
+
+
+def update_violation(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    violation_id: str,
+    payload: ComplianceViolationUpdate,
+) -> ComplianceViolation:
+    viol = db.execute(
+        select(ComplianceViolation).where(
+            ComplianceViolation.id == violation_id,
+            ComplianceViolation.organization_id == organization_id,
+        )
+    ).scalar_one_or_none()
+    if viol is None:
+        raise NotFoundError("Compliance violation not found", details={"violation_id": violation_id})
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(viol, field, value)
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="compliance.violation_updated",
+        entity_type="compliance_violation",
+        entity_id=viol.id,
+    )
+    db.commit()
+    db.refresh(viol)
+    return viol

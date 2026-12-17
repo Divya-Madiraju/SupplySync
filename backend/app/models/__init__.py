@@ -13,7 +13,9 @@ from app.models.auth import (
 from app.models.compliance import (
     ComplianceChecklistRecord,
     ComplianceRule,
+    ComplianceViolation,
     RegulatoryDocument,
+    SupplierAudit,
     SupplierCertification,
     SupplierComplianceProfile,
 )
@@ -107,6 +109,8 @@ __all__ = [
     "ComplianceChecklistRecord",
     "SupplierCertification",
     "RegulatoryDocument",
+    "SupplierAudit",
+    "ComplianceViolation",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",
