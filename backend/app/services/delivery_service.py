@@ -1,0 +1,257 @@
+"""Service layer for Delivery Scheduling, Driver Assignments, Rescheduling & Notifications."""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.core.database import utc_now
+from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
+from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
+from app.models.auth import User
+from app.models.delivery import Delivery, DeliveryAssignment
+from app.models.fleet import Driver, Vehicle
+from app.models.shipment import Shipment
+from app.schemas.delivery import (
+    DeliveryAssignRequest,
+    DeliveryCreate,
+    DeliveryRescheduleRequest,
+    DeliveryStatusUpdate,
+)
+from app.services.auth_service import record_audit_event
+
+
+def _generate_delivery_number() -> str:
+    return f"DLV-{utc_now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+
+def create_delivery(
+    db: Session, *, organization_id: str, actor: User, payload: DeliveryCreate
+) -> Delivery:
+    num = (payload.delivery_number or _generate_delivery_number()).strip().upper()
+    dup = db.execute(
+        select(Delivery.id).where(
+            Delivery.organization_id == organization_id,
+            Delivery.delivery_number == num,
+        )
+    ).scalar_one_or_none()
+    if dup:
+        raise ConflictError("Delivery number already exists")
+
+    if payload.shipment_id:
+        shp = db.execute(
+            select(Shipment.id).where(
+                Shipment.organization_id == organization_id,
+                Shipment.id == payload.shipment_id,
+            )
+        ).scalar_one_or_none()
+        if shp is None:
+            raise ValidationDomainError("Shipment not found in organization")
+
+    dlv = Delivery(
+        organization_id=organization_id,
+        delivery_number=num,
+        shipment_id=payload.shipment_id,
+        route_id=payload.route_id,
+        recipient_name=payload.recipient_name.strip(),
+        recipient_phone=payload.recipient_phone,
+        recipient_email=payload.recipient_email.lower() if payload.recipient_email else None,
+        delivery_address=payload.delivery_address.strip(),
+        city=payload.city,
+        country=payload.country,
+        scheduled_date=payload.scheduled_date,
+        time_window_start=payload.time_window_start,
+        time_window_end=payload.time_window_end,
+        total_units=payload.total_units,
+        notes=payload.notes,
+    )
+    db.add(dlv)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="delivery.scheduled",
+        entity_type="delivery",
+        entity_id=dlv.id,
+        details={"delivery_number": num},
+    )
+    db.commit()
+    return get_delivery(db, organization_id=organization_id, delivery_id=dlv.id)
+
+
+def get_delivery(db: Session, *, organization_id: str, delivery_id: str) -> Delivery:
+    dlv = db.execute(
+        select(Delivery)
+        .where(Delivery.organization_id == organization_id, Delivery.id == delivery_id)
+        .options(selectinload(Delivery.assignments))
+    ).scalar_one_or_none()
+    if dlv is None:
+        raise NotFoundError("Delivery not found")
+    return dlv
+
+
+def list_deliveries(
+    db: Session,
+    *,
+    organization_id: str,
+    pagination: PaginationParams,
+    status_filter: str | None = None,
+    search: str | None = None,
+) -> tuple[list[Delivery], PaginationMeta]:
+    stmt = (
+        select(Delivery)
+        .where(Delivery.organization_id == organization_id)
+        .options(selectinload(Delivery.assignments))
+    )
+    if status_filter:
+        stmt = stmt.where(Delivery.status == status_filter)
+    if search:
+        pat = f"%{search.strip()}%"
+        stmt = stmt.where(
+            or_(Delivery.delivery_number.ilike(pat), Delivery.recipient_name.ilike(pat))
+        )
+    stmt = stmt.order_by(Delivery.scheduled_date.desc(), Delivery.created_at.desc())
+    rows, meta = paginate_select(db, stmt, pagination)
+    return list(rows), meta
+
+
+def assign_delivery_driver(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    delivery_id: str,
+    payload: DeliveryAssignRequest,
+) -> Delivery:
+    dlv = get_delivery(db, organization_id=organization_id, delivery_id=delivery_id)
+    driver = db.execute(
+        select(Driver).where(Driver.organization_id == organization_id, Driver.id == payload.driver_id)
+    ).scalar_one_or_none()
+    if driver is None:
+        raise ValidationDomainError("Driver not found in organization")
+
+    if payload.vehicle_id:
+        veh = db.execute(
+            select(Vehicle).where(Vehicle.organization_id == organization_id, Vehicle.id == payload.vehicle_id)
+        ).scalar_one_or_none()
+        if veh is None:
+            raise ValidationDomainError("Vehicle not found in organization")
+
+    for existing in dlv.assignments:
+        if existing.status == "active":
+            existing.status = "reassigned"
+
+    assignment = DeliveryAssignment(
+        organization_id=organization_id,
+        delivery_id=dlv.id,
+        driver_id=driver.id,
+        vehicle_id=payload.vehicle_id,
+        status="active",
+        notes=payload.notes,
+    )
+    db.add(assignment)
+    if dlv.status == "scheduled":
+        dlv.status = "assigned"
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="delivery.driver_assigned",
+        entity_type="delivery",
+        entity_id=dlv.id,
+        details={"driver_id": driver.id},
+    )
+    db.commit()
+    return get_delivery(db, organization_id=organization_id, delivery_id=dlv.id)
+
+
+def update_delivery_status(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    delivery_id: str,
+    payload: DeliveryStatusUpdate,
+) -> Delivery:
+    dlv = get_delivery(db, organization_id=organization_id, delivery_id=delivery_id)
+    if payload.delivered_units is not None:
+        if payload.delivered_units > dlv.total_units:
+            raise ValidationDomainError("delivered_units cannot exceed total_units")
+        dlv.delivered_units = payload.delivered_units
+        if 0 < payload.delivered_units < dlv.total_units and payload.status == "delivered":
+            dlv.status = "partially_delivered"
+        else:
+            dlv.status = payload.status
+    else:
+        dlv.status = payload.status
+        if payload.status == "delivered":
+            dlv.delivered_units = dlv.total_units
+
+    if payload.notes is not None:
+        dlv.notes = payload.notes
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="delivery.status_updated",
+        entity_type="delivery",
+        entity_id=dlv.id,
+        details={"status": dlv.status, "delivered_units": dlv.delivered_units},
+    )
+    db.commit()
+    return get_delivery(db, organization_id=organization_id, delivery_id=dlv.id)
+
+
+def reschedule_delivery(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    delivery_id: str,
+    payload: DeliveryRescheduleRequest,
+) -> Delivery:
+    dlv = get_delivery(db, organization_id=organization_id, delivery_id=delivery_id)
+    dlv.rescheduled_date = payload.new_date
+    dlv.scheduled_date = payload.new_date
+    if payload.time_window_start:
+        dlv.time_window_start = payload.time_window_start
+    if payload.time_window_end:
+        dlv.time_window_end = payload.time_window_end
+    dlv.status = "rescheduled"
+    if payload.reason:
+        dlv.notes = payload.reason
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="delivery.rescheduled",
+        entity_type="delivery",
+        entity_id=dlv.id,
+        details={"new_date": payload.new_date.isoformat()},
+    )
+    db.commit()
+    return get_delivery(db, organization_id=organization_id, delivery_id=dlv.id)
+
+
+def notify_customer_delivery(
+    db: Session, *, organization_id: str, actor: User, delivery_id: str
+) -> Delivery:
+    dlv = get_delivery(db, organization_id=organization_id, delivery_id=delivery_id)
+    dlv.customer_notified_at = utc_now()
+    dlv.notification_status = f"notified_{dlv.status}"
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="delivery.customer_notified",
+        entity_type="delivery",
+        entity_id=dlv.id,
+    )
+    db.commit()
+    return get_delivery(db, organization_id=organization_id, delivery_id=dlv.id)
