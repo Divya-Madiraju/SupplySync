@@ -2,19 +2,25 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.database import utc_now
+from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.returns import ReturnAuthorization, ReturnItem
 from app.models.shipment import Shipment
 from app.models.supplier import Supplier
 from app.models.warehouse_inventory import Warehouse
-from app.schemas.returns import ReturnAuthorizationCreate
+from app.schemas.returns import (
+    ReturnAuthorizationCreate,
+    RmaApproveRequest,
+    RmaReplacementRequest,
+)
 from app.services.auth_service import record_audit_event
 
 
@@ -144,6 +150,147 @@ def create_rma(
         organization_id=organization_id,
         actor_user_id=actor.id,
         action="returns.rma_created",
+        entity_type="return_authorization",
+        entity_id=rma.id,
+    )
+    db.commit()
+    return get_rma(db, organization_id=organization_id, rma_id=rma.id)
+
+
+def approve_rma(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    rma_id: str,
+    payload: RmaApproveRequest | None = None,
+) -> ReturnAuthorization:
+    rma = get_rma(db, organization_id=organization_id, rma_id=rma_id)
+    if rma.status != "requested":
+        raise ValidationDomainError("Only requested RMAs can be approved", details={"status": rma.status})
+    rma.status = "approved"
+    rma.approved_at = utc_now()
+
+    if payload and payload.create_return_shipment:
+        shp = Shipment(
+            organization_id=organization_id,
+            shipment_number=f"RET-{uuid4().hex[:8].upper()}",
+            destination_warehouse_id=rma.warehouse_id,
+            origin_name=payload.origin_name or "Customer Return Origin",
+            destination_name=payload.destination_name or "Returns Consolidation Hub",
+            carrier_name=payload.carrier_name,
+            status="dispatched",
+            notes=f"Reverse logistics return for {rma.rma_number}",
+            created_by_user_id=actor.id,
+        )
+        db.add(shp)
+        db.flush()
+        rma.return_shipment_id = shp.id
+        rma.status = "in_transit"
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.rma_approved",
+        entity_type="return_authorization",
+        entity_id=rma.id,
+    )
+    db.commit()
+    return get_rma(db, organization_id=organization_id, rma_id=rma.id)
+
+
+def reject_rma(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    rma_id: str,
+    reason: str,
+) -> ReturnAuthorization:
+    rma = get_rma(db, organization_id=organization_id, rma_id=rma_id)
+    if rma.status != "requested":
+        raise ValidationDomainError("Only requested RMAs can be rejected", details={"status": rma.status})
+    rma.status = "rejected"
+    rma.notes = f"{rma.notes or ''}\nRejected: {reason.strip()}".strip()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.rma_rejected",
+        entity_type="return_authorization",
+        entity_id=rma.id,
+    )
+    db.commit()
+    return get_rma(db, organization_id=organization_id, rma_id=rma.id)
+
+
+def receive_rma(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    rma_id: str,
+) -> ReturnAuthorization:
+    rma = get_rma(db, organization_id=organization_id, rma_id=rma_id)
+    if rma.status not in ("approved", "in_transit"):
+        raise ValidationDomainError("RMA must be approved or in_transit to receive", details={"status": rma.status})
+    rma.status = "received"
+    if rma.return_shipment_id:
+        shp = db.execute(select(Shipment).where(Shipment.id == rma.return_shipment_id)).scalar_one_or_none()
+        if shp:
+            shp.status = "delivered"
+            shp.actual_delivery_at = utc_now()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.rma_received",
+        entity_type="return_authorization",
+        entity_id=rma.id,
+    )
+    db.commit()
+    return get_rma(db, organization_id=organization_id, rma_id=rma.id)
+
+
+def issue_rma_replacement(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    rma_id: str,
+    payload: RmaReplacementRequest,
+) -> ReturnAuthorization:
+    rma = get_rma(db, organization_id=organization_id, rma_id=rma_id)
+    if rma.status not in ("approved", "in_transit", "received", "inspected"):
+        raise ValidationDomainError("RMA not eligible for replacement dispatch", details={"status": rma.status})
+
+    shp = Shipment(
+        organization_id=organization_id,
+        shipment_number=f"RPL-{uuid4().hex[:8].upper()}",
+        source_warehouse_id=rma.warehouse_id,
+        origin_name=payload.origin_name,
+        destination_name=payload.destination_name,
+        carrier_name=payload.carrier_name,
+        status="allocated",
+        notes=f"Replacement shipment for {rma.rma_number}",
+        created_by_user_id=actor.id,
+    )
+    db.add(shp)
+    db.flush()
+    for item in rma.items:
+        item.disposition = "replace"
+    if payload.actual_cost is not None:
+        rma.actual_cost = payload.actual_cost
+    elif rma.actual_cost == Decimal("0.00"):
+        rma.actual_cost = rma.estimated_cost
+    rma.status = "completed"
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.replacement_issued",
         entity_type="return_authorization",
         entity_id=rma.id,
     )

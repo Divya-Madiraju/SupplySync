@@ -9,8 +9,22 @@ from app.core.database import get_db
 from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import require_permissions
 from app.models.auth import User
-from app.schemas.returns import ReturnAuthorizationCreate, ReturnAuthorizationResponse
-from app.services.returns_service import create_rma, get_rma, list_rmas
+from app.schemas.returns import (
+    ReturnAuthorizationCreate,
+    ReturnAuthorizationResponse,
+    RmaApproveRequest,
+    RmaRejectRequest,
+    RmaReplacementRequest,
+)
+from app.services.returns_service import (
+    approve_rma,
+    create_rma,
+    get_rma,
+    issue_rma_replacement,
+    list_rmas,
+    receive_rma,
+    reject_rma,
+)
 
 router = APIRouter(prefix="/returns")
 
@@ -59,3 +73,65 @@ def get_rma_detail(
     db: Session = Depends(get_db),
 ) -> ReturnAuthorizationResponse:
     return get_rma(db, organization_id=current_user.organization_id, rma_id=rma_id)
+
+
+@router.post("/rmas/{rma_id}/approve", response_model=ReturnAuthorizationResponse)
+def post_approve_rma(
+    rma_id: str,
+    payload: RmaApproveRequest | None = None,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> ReturnAuthorizationResponse:
+    return approve_rma(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        rma_id=rma_id,
+        payload=payload,
+    )
+
+
+@router.post("/rmas/{rma_id}/reject", response_model=ReturnAuthorizationResponse)
+def post_reject_rma(
+    rma_id: str,
+    payload: RmaRejectRequest,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> ReturnAuthorizationResponse:
+    return reject_rma(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        rma_id=rma_id,
+        reason=payload.reason,
+    )
+
+
+@router.post("/rmas/{rma_id}/receive", response_model=ReturnAuthorizationResponse)
+def post_receive_rma(
+    rma_id: str,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> ReturnAuthorizationResponse:
+    return receive_rma(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        rma_id=rma_id,
+    )
+
+
+@router.post("/rmas/{rma_id}/replace", response_model=ReturnAuthorizationResponse)
+def post_replace_rma(
+    rma_id: str,
+    payload: RmaReplacementRequest,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> ReturnAuthorizationResponse:
+    return issue_rma_replacement(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        rma_id=rma_id,
+        payload=payload,
+    )
