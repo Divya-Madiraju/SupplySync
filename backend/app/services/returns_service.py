@@ -12,12 +12,13 @@ from app.core.database import utc_now
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
-from app.models.returns import ReturnAuthorization, ReturnItem
+from app.models.returns import ReturnAuthorization, ReturnInspection, ReturnItem
 from app.models.shipment import Shipment
 from app.models.supplier import Supplier
-from app.models.warehouse_inventory import Warehouse
+from app.models.warehouse_inventory import InventoryItem, StockMovement, Warehouse
 from app.schemas.returns import (
     ReturnAuthorizationCreate,
+    ReturnInspectionCreate,
     RmaApproveRequest,
     RmaReplacementRequest,
 )
@@ -296,3 +297,113 @@ def issue_rma_replacement(
     )
     db.commit()
     return get_rma(db, organization_id=organization_id, rma_id=rma.id)
+
+
+def inspect_return(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    rma_id: str,
+    payload: ReturnInspectionCreate,
+) -> ReturnInspection:
+    rma = get_rma(db, organization_id=organization_id, rma_id=rma_id)
+    target_item: ReturnItem | None = None
+    if payload.return_item_id:
+        target_item = next((i for i in rma.items if i.id == payload.return_item_id), None)
+        if target_item is None:
+            raise NotFoundError("Return item not found on RMA", details={"return_item_id": payload.return_item_id})
+    elif rma.items:
+        target_item = rma.items[0]
+
+    insp = ReturnInspection(
+        organization_id=organization_id,
+        rma_id=rma.id,
+        return_item_id=target_item.id if target_item else None,
+        inspector_user_id=actor.id,
+        inspected_condition=payload.inspected_condition,
+        recommended_disposition=payload.recommended_disposition,
+        restock_quantity=payload.restock_quantity,
+        notes=payload.notes,
+    )
+    db.add(insp)
+    db.flush()
+
+    if target_item:
+        target_item.disposition = payload.recommended_disposition
+    rma.status = "inspected"
+
+    # Restock intact units directly into warehouse InventoryItem + StockMovement
+    if (
+        payload.recommended_disposition == "restock"
+        and payload.restock_quantity > 0
+        and rma.warehouse_id
+        and target_item
+        and target_item.product_id
+    ):
+        inv = db.execute(
+            select(InventoryItem).where(
+                InventoryItem.organization_id == organization_id,
+                InventoryItem.warehouse_id == rma.warehouse_id,
+                InventoryItem.product_id == target_item.product_id,
+            )
+        ).scalar_one_or_none()
+        if inv is None:
+            inv = InventoryItem(
+                organization_id=organization_id,
+                warehouse_id=rma.warehouse_id,
+                product_id=target_item.product_id,
+                lot_number=target_item.lot_number,
+                quantity_on_hand=0,
+            )
+            db.add(inv)
+            db.flush()
+        inv.quantity_on_hand += payload.restock_quantity
+        db.add(
+            StockMovement(
+                organization_id=organization_id,
+                inventory_item_id=inv.id,
+                warehouse_id=rma.warehouse_id,
+                product_id=target_item.product_id,
+                movement_type="return_restock",
+                quantity_delta=payload.restock_quantity,
+                balance_after=inv.quantity_on_hand,
+                reference_type="return_authorization",
+                reference_id=rma.id,
+                performed_by_user_id=actor.id,
+                notes=f"Restocked from {rma.rma_number}",
+            )
+        )
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.inspected",
+        entity_type="return_inspection",
+        entity_id=insp.id,
+    )
+    db.commit()
+    db.refresh(insp)
+    return insp
+
+
+def list_rma_inspections(
+    db: Session,
+    *,
+    organization_id: str,
+    rma_id: str,
+) -> list[ReturnInspection]:
+    get_rma(db, organization_id=organization_id, rma_id=rma_id)
+    return (
+        db.execute(
+            select(ReturnInspection)
+            .where(
+                ReturnInspection.organization_id == organization_id,
+                ReturnInspection.rma_id == rma_id,
+            )
+            .order_by(ReturnInspection.inspected_at.desc())
+        )
+        .scalars()
+        .all()
+    )
