@@ -141,3 +141,57 @@ class ShipmentResponse(BaseModel):
     documents: list[ShipmentDocumentResponse] = []
     created_at: datetime
     updated_at: datetime
+
+
+class TrackingEventCreate(BaseModel):
+    event_type: str = Field(
+        pattern="^(dispatched|checkpoint|hub_arrival|hub_departure|customs_hold|out_for_delivery|delivered|delay_reported)$"
+    )
+    status_snapshot: Optional[str] = Field(
+        default=None,
+        pattern="^(dispatched|in_transit|at_hub|out_for_delivery|delivered|delayed)$",
+    )
+    location_name: str = Field(min_length=2, max_length=160)
+    city: Optional[str] = Field(default=None, max_length=80)
+    country: Optional[str] = Field(default=None, max_length=80)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    event_timestamp: Optional[datetime] = None
+    source: str = Field(default="manual", pattern="^(manual|simulated_gps)$")
+    delay_minutes: int = Field(default=0, ge=0)
+    estimated_delivery_at: Optional[datetime] = None
+    description: Optional[str] = None
+
+
+class SimulateGpsRequest(BaseModel):
+    progress_pct: float = Field(ge=0.0, le=100.0)
+    location_name: Optional[str] = None
+    delay_minutes: int = Field(default=0, ge=0)
+
+
+class TrackingEventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    shipment_id: str
+    event_type: str
+    status_snapshot: str
+    location_name: str
+    city: Optional[str]
+    country: Optional[str]
+    latitude: Optional[float]
+    longitude: Optional[float]
+    event_timestamp: datetime
+    source: str
+    is_simulated: bool
+    delay_minutes: int
+    description: Optional[str]
+
+
+class ShipmentTrackingSummaryResponse(BaseModel):
+    shipment: ShipmentResponse
+    is_delayed: bool
+    total_delay_minutes: int
+    latest_location: Optional[str]
+    contains_simulated_gps: bool
+    events: list[TrackingEventResponse]

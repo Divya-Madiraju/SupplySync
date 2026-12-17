@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import or_, select
@@ -13,13 +14,16 @@ from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainEr
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.procurement import GoodsReceipt, PurchaseOrder, PurchaseOrderItem
-from app.models.shipment import Shipment, ShipmentDocument, ShipmentItem
+from app.models.shipment import Shipment, ShipmentDocument, ShipmentItem, ShipmentTrackingEvent
 from app.models.warehouse_inventory import Warehouse
 from app.schemas.shipment import (
     ShipmentCreate,
     ShipmentDocumentCreate,
     ShipmentFromSourceRequest,
+    ShipmentTrackingSummaryResponse,
     ShipmentUpdate,
+    SimulateGpsRequest,
+    TrackingEventCreate,
 )
 from app.services.auth_service import record_audit_event
 
@@ -387,3 +391,183 @@ def add_shipment_document(
     db.commit()
     db.refresh(doc)
     return doc
+
+
+EVENT_TO_DEFAULT_STATUS: dict[str, str] = {
+    "dispatched": "dispatched",
+    "checkpoint": "in_transit",
+    "hub_arrival": "at_hub",
+    "hub_departure": "in_transit",
+    "customs_hold": "delayed",
+    "out_for_delivery": "out_for_delivery",
+    "delivered": "delivered",
+    "delay_reported": "delayed",
+}
+
+
+def record_tracking_event(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    shipment_id: str,
+    payload: TrackingEventCreate,
+) -> ShipmentTrackingEvent:
+    shipment = get_shipment(db, organization_id=organization_id, shipment_id=shipment_id)
+    if shipment.status == "cancelled":
+        raise ValidationDomainError("Cannot record tracking events on a cancelled shipment")
+
+    target_status = payload.status_snapshot or EVENT_TO_DEFAULT_STATUS.get(payload.event_type, "in_transit")
+    is_sim = payload.source == "simulated_gps"
+
+    event = ShipmentTrackingEvent(
+        organization_id=organization_id,
+        shipment_id=shipment.id,
+        event_type=payload.event_type,
+        status_snapshot=target_status,
+        location_name=payload.location_name.strip(),
+        city=payload.city,
+        country=payload.country,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        event_timestamp=payload.event_timestamp or utc_now(),
+        source=payload.source,
+        is_simulated=is_sim,
+        delay_minutes=payload.delay_minutes,
+        description=payload.description,
+        recorded_by_user_id=actor.id,
+    )
+    db.add(event)
+
+    shipment.status = target_status
+    if target_status == "dispatched" and shipment.actual_dispatch_at is None:
+        shipment.actual_dispatch_at = event.event_timestamp
+    if target_status == "delivered" and shipment.actual_delivery_at is None:
+        shipment.actual_delivery_at = event.event_timestamp
+    if payload.estimated_delivery_at is not None:
+        shipment.estimated_delivery_at = payload.estimated_delivery_at
+    elif payload.delay_minutes > 0 and shipment.expected_delivery_at is not None:
+        shipment.estimated_delivery_at = shipment.expected_delivery_at + timedelta(
+            minutes=payload.delay_minutes
+        )
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="shipment.tracking_event_recorded",
+        entity_type="shipment",
+        entity_id=shipment.id,
+        details={
+            "event_type": event.event_type,
+            "is_simulated": is_sim,
+            "delay_minutes": event.delay_minutes,
+        },
+    )
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+def simulate_gps_checkpoint(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    shipment_id: str,
+    payload: SimulateGpsRequest,
+) -> ShipmentTrackingEvent:
+    """Generate a clearly flagged simulated GPS coordinate checkpoint between origin and destination."""
+    shipment = get_shipment(db, organization_id=organization_id, shipment_id=shipment_id)
+    ratio = payload.progress_pct / 100.0
+    o_lat = shipment.origin_lat if shipment.origin_lat is not None else 40.7128
+    o_lng = shipment.origin_lng if shipment.origin_lng is not None else -74.0060
+    d_lat = shipment.destination_lat if shipment.destination_lat is not None else 41.8781
+    d_lng = shipment.destination_lng if shipment.destination_lng is not None else -87.6298
+
+    lat = round(o_lat + (d_lat - o_lat) * ratio, 5)
+    lng = round(o_lng + (d_lng - o_lng) * ratio, 5)
+    loc_label = payload.location_name or f"Simulated Corridor ({payload.progress_pct:.0f}% progress)"
+    event_type = "delay_reported" if payload.delay_minutes > 0 else "checkpoint"
+
+    return record_tracking_event(
+        db,
+        organization_id=organization_id,
+        actor=actor,
+        shipment_id=shipment.id,
+        payload=TrackingEventCreate(
+            event_type=event_type,
+            status_snapshot="delayed" if payload.delay_minutes > 0 else "in_transit",
+            location_name=loc_label,
+            latitude=lat,
+            longitude=lng,
+            source="simulated_gps",
+            delay_minutes=payload.delay_minutes,
+            description="Simulated GPS telemetry checkpoint (not live carrier hardware feed)",
+        ),
+    )
+
+
+def get_shipment_tracking_summary(
+    db: Session,
+    *,
+    organization_id: str,
+    shipment_id: str,
+) -> ShipmentTrackingSummaryResponse:
+    shipment = get_shipment(db, organization_id=organization_id, shipment_id=shipment_id)
+    events = list(
+        db.execute(
+            select(ShipmentTrackingEvent)
+            .where(
+                ShipmentTrackingEvent.organization_id == organization_id,
+                ShipmentTrackingEvent.shipment_id == shipment.id,
+            )
+            .order_by(ShipmentTrackingEvent.event_timestamp.asc())
+        )
+        .scalars()
+        .all()
+    )
+    total_delay = max((e.delay_minutes for e in events), default=0)
+    is_delayed = shipment.status == "delayed" or total_delay > 0
+    if (
+        shipment.expected_delivery_at is not None
+        and shipment.estimated_delivery_at is not None
+        and shipment.estimated_delivery_at > shipment.expected_delivery_at
+    ):
+        is_delayed = True
+
+    return ShipmentTrackingSummaryResponse(
+        shipment=shipment,
+        is_delayed=is_delayed,
+        total_delay_minutes=total_delay,
+        latest_location=events[-1].location_name if events else shipment.origin_name,
+        contains_simulated_gps=any(e.is_simulated for e in events),
+        events=events,
+    )
+
+
+def list_delayed_shipments(db: Session, *, organization_id: str) -> list[Shipment]:
+    shipments = (
+        db.execute(
+            select(Shipment)
+            .where(Shipment.organization_id == organization_id, Shipment.status != "cancelled")
+            .options(selectinload(Shipment.items), selectinload(Shipment.documents))
+            .order_by(Shipment.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    delayed: list[Shipment] = []
+    now = utc_now()
+    for s in shipments:
+        exp = s.expected_delivery_at
+        if exp and exp.tzinfo is None:
+            from datetime import timezone
+            exp = exp.replace(tzinfo=timezone.utc)
+        est = s.estimated_delivery_at
+        if est and est.tzinfo is None:
+            from datetime import timezone
+            est = est.replace(tzinfo=timezone.utc)
+        if s.status == "delayed" or (exp and est and est > exp) or (exp and s.status != "delivered" and now > exp):
+            delayed.append(s)
+    return delayed

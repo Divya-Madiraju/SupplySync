@@ -16,7 +16,11 @@ from app.schemas.shipment import (
     ShipmentDocumentResponse,
     ShipmentFromSourceRequest,
     ShipmentResponse,
+    ShipmentTrackingSummaryResponse,
     ShipmentUpdate,
+    SimulateGpsRequest,
+    TrackingEventCreate,
+    TrackingEventResponse,
 )
 from app.services.shipment_service import (
     add_shipment_document,
@@ -25,11 +29,26 @@ from app.services.shipment_service import (
     create_shipment_from_goods_receipt,
     create_shipment_from_purchase_order,
     get_shipment,
+    get_shipment_tracking_summary,
+    list_delayed_shipments,
     list_shipments,
+    record_tracking_event,
+    simulate_gps_checkpoint,
     update_shipment,
 )
 
 router = APIRouter(prefix="/shipments")
+
+
+@router.get("/delayed", response_model=list[ShipmentResponse])
+def get_delayed_shipments(
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> list[ShipmentResponse]:
+    return [
+        ShipmentResponse.model_validate(s)
+        for s in list_delayed_shipments(db, organization_id=current_user.organization_id)
+    ]
 
 
 @router.get("", response_model=PaginatedResponse[ShipmentResponse])
@@ -150,6 +169,51 @@ def post_shipment_document(
     db: Session = Depends(get_db),
 ) -> ShipmentDocumentResponse:
     return add_shipment_document(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        shipment_id=shipment_id,
+        payload=payload,
+    )
+
+
+@router.get("/{shipment_id}/tracking", response_model=ShipmentTrackingSummaryResponse)
+def get_tracking_timeline(
+    shipment_id: str,
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> ShipmentTrackingSummaryResponse:
+    return get_shipment_tracking_summary(
+        db,
+        organization_id=current_user.organization_id,
+        shipment_id=shipment_id,
+    )
+
+
+@router.post("/{shipment_id}/tracking-events", response_model=TrackingEventResponse, status_code=status.HTTP_201_CREATED)
+def post_tracking_event(
+    shipment_id: str,
+    payload: TrackingEventCreate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> TrackingEventResponse:
+    return record_tracking_event(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        shipment_id=shipment_id,
+        payload=payload,
+    )
+
+
+@router.post("/{shipment_id}/simulate-gps", response_model=TrackingEventResponse, status_code=status.HTTP_201_CREATED)
+def post_simulate_gps(
+    shipment_id: str,
+    payload: SimulateGpsRequest,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> TrackingEventResponse:
+    return simulate_gps_checkpoint(
         db,
         organization_id=current_user.organization_id,
         actor=current_user,
