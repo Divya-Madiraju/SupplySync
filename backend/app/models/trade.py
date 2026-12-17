@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TenantMixin, TimestampMixin, generate_uuid, utc_now
@@ -55,6 +55,12 @@ class TradeShipmentRecord(Base, TimestampMixin, TenantMixin):
         cascade="all, delete-orphan",
         order_by="CustomsMilestone.occurred_at",
     )
+    declarations: Mapped[list["CustomsDeclaration"]] = relationship(
+        back_populates="trade_shipment", cascade="all, delete-orphan"
+    )
+    documents: Mapped[list["TradeDocument"]] = relationship(
+        back_populates="trade_shipment", cascade="all, delete-orphan"
+    )
 
 
 class CustomsMilestone(Base, TenantMixin):
@@ -73,3 +79,48 @@ class CustomsMilestone(Base, TenantMixin):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     trade_shipment: Mapped["TradeShipmentRecord"] = relationship(back_populates="milestones")
+
+
+class CustomsDeclaration(Base, TimestampMixin, TenantMixin):
+    """Internal customs declaration record for import/export dossiers (manual tracking)."""
+
+    __tablename__ = "customs_declarations"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "declaration_number", name="uq_customs_decl_org_num"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    trade_shipment_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trade_shipments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    declaration_number: Mapped[str] = mapped_column(String(60), nullable=False)
+    filing_type: Mapped[str] = mapped_column(String(32), nullable=False, default="import_entry")
+    customs_authority: Mapped[str] = mapped_column(String(120), nullable=False, default="Manual Filing Record")
+    duty_assessed: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    tax_assessed: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="filed")
+    is_external_integration: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    filed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    trade_shipment: Mapped["TradeShipmentRecord"] = relationship(back_populates="declarations")
+
+
+class TradeDocument(Base, TimestampMixin, TenantMixin):
+    """Shipping & trade document (commercial invoice, packing list, certificate of origin, BL)."""
+
+    __tablename__ = "trade_documents"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    trade_shipment_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trade_shipments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    document_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    document_number: Mapped[str] = mapped_column(String(64), nullable=False)
+    issuer_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    issue_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    file_uri: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    trade_shipment: Mapped["TradeShipmentRecord"] = relationship(back_populates="documents")
