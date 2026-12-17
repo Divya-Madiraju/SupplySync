@@ -10,6 +10,11 @@ from app.models.auth import (
     role_permissions,
     user_roles,
 )
+from app.models.compliance import (
+    ComplianceChecklistRecord,
+    ComplianceRule,
+    SupplierComplianceProfile,
+)
 from app.models.contract import (
     ContractAuditEvent,
     ContractDocument,
@@ -95,6 +100,9 @@ __all__ = [
     "InspectionChecklistItem",
     "QualityDefect",
     "CorrectiveActionRequest",
+    "ComplianceRule",
+    "SupplierComplianceProfile",
+    "ComplianceChecklistRecord",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",
