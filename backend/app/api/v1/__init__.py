@@ -13,6 +13,7 @@ from app.api.v1.logistics import router as logistics_router
 from app.api.v1.organizations import router as organizations_router
 from app.api.v1.procurement import router as procurement_router
 from app.api.v1.products import router as products_router
+from app.api.v1.quality import router as quality_router
 from app.api.v1.routes import router as routes_router
 from app.api.v1.shipments import router as shipments_router
 from app.api.v1.suppliers import router as suppliers_router
@@ -36,3 +37,4 @@ api_v1_router.include_router(deliveries_router, tags=["Delivery Management"])
 api_v1_router.include_router(freight_router, tags=["Freight Management"])
 api_v1_router.include_router(logistics_router, tags=["Logistics Analytics"])
 api_v1_router.include_router(contracts_router, tags=["Contract Lifecycle Management"])
+api_v1_router.include_router(quality_router, tags=["Quality Control Management"])
