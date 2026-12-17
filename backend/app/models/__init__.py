@@ -10,6 +10,7 @@ from app.models.auth import (
     role_permissions,
     user_roles,
 )
+from app.models.product import Product, ProductCategory
 
 __all__ = [
     "Organization",
@@ -20,4 +21,6 @@ __all__ = [
     "AuditLog",
     "role_permissions",
     "user_roles",
+    "ProductCategory",
+    "Product",
 ]
