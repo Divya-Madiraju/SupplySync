@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.deliveries import router as deliveries_router
 from app.api.v1.fleet import router as fleet_router
 from app.api.v1.health import router as health_router
 from app.api.v1.inventory import router as inventory_router
@@ -28,3 +29,4 @@ api_v1_router.include_router(shipments_router, tags=["Shipment Management"])
 api_v1_router.include_router(transportation_router, tags=["Transportation Management"])
 api_v1_router.include_router(fleet_router, tags=["Fleet Management"])
 api_v1_router.include_router(routes_router, tags=["Route Planning"])
+api_v1_router.include_router(deliveries_router, tags=["Delivery Management"])

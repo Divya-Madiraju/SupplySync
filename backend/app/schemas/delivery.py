@@ -1,0 +1,86 @@
+"""Pydantic schemas for Delivery Management and Driver Assignments."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class DeliveryCreate(BaseModel):
+    delivery_number: Optional[str] = Field(default=None, max_length=50)
+    shipment_id: Optional[str] = None
+    route_id: Optional[str] = None
+    recipient_name: str = Field(min_length=2, max_length=160)
+    recipient_phone: Optional[str] = Field(default=None, max_length=40)
+    recipient_email: Optional[EmailStr] = None
+    delivery_address: str = Field(min_length=3, max_length=255)
+    city: Optional[str] = Field(default=None, max_length=80)
+    country: str = Field(default="United States", max_length=80)
+    scheduled_date: date
+    time_window_start: Optional[str] = Field(default=None, max_length=16)
+    time_window_end: Optional[str] = Field(default=None, max_length=16)
+    total_units: int = Field(default=1, gt=0)
+    notes: Optional[str] = None
+
+
+class DeliveryStatusUpdate(BaseModel):
+    status: str = Field(
+        pattern="^(scheduled|assigned|out_for_delivery|partially_delivered|delivered|failed|rescheduled|cancelled)$"
+    )
+    delivered_units: Optional[int] = Field(default=None, ge=0)
+    notes: Optional[str] = None
+
+
+class DeliveryAssignRequest(BaseModel):
+    driver_id: str
+    vehicle_id: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class DeliveryRescheduleRequest(BaseModel):
+    new_date: date
+    time_window_start: Optional[str] = None
+    time_window_end: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class DeliveryAssignmentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    delivery_id: str
+    driver_id: str
+    vehicle_id: Optional[str]
+    assigned_at: datetime
+    status: str
+    notes: Optional[str]
+
+
+class DeliveryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    delivery_number: str
+    shipment_id: Optional[str]
+    route_id: Optional[str]
+    recipient_name: str
+    recipient_phone: Optional[str]
+    recipient_email: Optional[str]
+    delivery_address: str
+    city: Optional[str]
+    country: str
+    scheduled_date: date
+    time_window_start: Optional[str]
+    time_window_end: Optional[str]
+    rescheduled_date: Optional[date]
+    status: str
+    total_units: int
+    delivered_units: int
+    customer_notified_at: Optional[datetime]
+    notification_status: Optional[str]
+    notes: Optional[str]
+    assignments: list[DeliveryAssignmentResponse] = []
+    created_at: datetime
