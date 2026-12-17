@@ -7,6 +7,7 @@ from datetime import date
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.database import utc_now
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
@@ -321,3 +322,111 @@ def add_contract_document(
     db.commit()
     db.refresh(doc)
     return doc
+
+
+def submit_contract_for_approval(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    contract_id: str,
+) -> SupplierContract:
+    contract = get_contract(db, organization_id=organization_id, contract_id=contract_id)
+    if contract.approval_status not in ("draft", "rejected"):
+        raise ValidationDomainError(
+            "Only draft or rejected contracts can be submitted for approval",
+            details={"approval_status": contract.approval_status},
+        )
+    contract.approval_status = "pending_approval"
+    _record_contract_event(
+        db,
+        organization_id=organization_id,
+        contract_id=contract.id,
+        actor_user_id=actor.id,
+        event_type="submitted_for_approval",
+        summary=f"Submitted v{contract.version_number} for approval",
+    )
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="contract.submitted",
+        entity_type="supplier_contract",
+        entity_id=contract.id,
+    )
+    db.commit()
+    return get_contract(db, organization_id=organization_id, contract_id=contract.id, include_relations=True)
+
+
+def approve_contract(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    contract_id: str,
+    decision_notes: str | None = None,
+) -> SupplierContract:
+    contract = get_contract(db, organization_id=organization_id, contract_id=contract_id)
+    if contract.approval_status != "pending_approval":
+        raise ValidationDomainError(
+            "Contract must be pending_approval before approval",
+            details={"approval_status": contract.approval_status},
+        )
+    contract.approval_status = "approved"
+    contract.status = "active"
+    contract.approved_by_user_id = actor.id
+    contract.approved_at = utc_now()
+    note_suffix = f" ({decision_notes.strip()})" if decision_notes else ""
+    _record_contract_event(
+        db,
+        organization_id=organization_id,
+        contract_id=contract.id,
+        actor_user_id=actor.id,
+        event_type="approved",
+        summary=f"Approved v{contract.version_number} and activated contract{note_suffix}",
+    )
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="contract.approved",
+        entity_type="supplier_contract",
+        entity_id=contract.id,
+    )
+    db.commit()
+    return get_contract(db, organization_id=organization_id, contract_id=contract.id, include_relations=True)
+
+
+def reject_contract(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    contract_id: str,
+    reason: str,
+) -> SupplierContract:
+    contract = get_contract(db, organization_id=organization_id, contract_id=contract_id)
+    if contract.approval_status != "pending_approval":
+        raise ValidationDomainError(
+            "Only pending_approval contracts can be rejected",
+            details={"approval_status": contract.approval_status},
+        )
+    contract.approval_status = "rejected"
+    _record_contract_event(
+        db,
+        organization_id=organization_id,
+        contract_id=contract.id,
+        actor_user_id=actor.id,
+        event_type="rejected",
+        summary=f"Rejected v{contract.version_number}: {reason.strip()}",
+    )
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="contract.rejected",
+        entity_type="supplier_contract",
+        entity_id=contract.id,
+    )
+    db.commit()
+    return get_contract(db, organization_id=organization_id, contract_id=contract.id, include_relations=True)

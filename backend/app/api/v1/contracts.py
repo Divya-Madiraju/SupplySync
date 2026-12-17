@@ -10,11 +10,13 @@ from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.contract import (
+    ContractApprovalDecision,
     ContractAuditEventResponse,
     ContractCreate,
     ContractDetailResponse,
     ContractDocumentCreate,
     ContractDocumentResponse,
+    ContractRejectRequest,
     ContractResponse,
     ContractUpdate,
     ContractVersionCreate,
@@ -23,9 +25,12 @@ from app.schemas.contract import (
 from app.services.contract_service import (
     add_contract_document,
     add_contract_version,
+    approve_contract,
     create_contract,
     get_contract,
     list_contracts,
+    reject_contract,
+    submit_contract_for_approval,
     update_contract,
 )
 
@@ -148,3 +153,49 @@ def get_contract_audit_events(
         include_relations=True,
     )
     return [ContractAuditEventResponse.model_validate(ev) for ev in contract.audit_events]
+
+
+@router.post("/{contract_id}/submit", response_model=ContractDetailResponse)
+def post_submit_contract(
+    contract_id: str,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> ContractDetailResponse:
+    return submit_contract_for_approval(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+    )
+
+
+@router.post("/{contract_id}/approve", response_model=ContractDetailResponse)
+def post_approve_contract(
+    contract_id: str,
+    payload: ContractApprovalDecision | None = None,
+    current_user: User = Depends(require_permissions("contracts:approve")),
+    db: Session = Depends(get_db),
+) -> ContractDetailResponse:
+    return approve_contract(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        decision_notes=payload.decision_notes if payload else None,
+    )
+
+
+@router.post("/{contract_id}/reject", response_model=ContractDetailResponse)
+def post_reject_contract(
+    contract_id: str,
+    payload: ContractRejectRequest,
+    current_user: User = Depends(require_permissions("contracts:approve")),
+    db: Session = Depends(get_db),
+) -> ContractDetailResponse:
+    return reject_contract(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        reason=payload.reason,
+    )
