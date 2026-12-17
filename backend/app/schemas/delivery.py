@@ -112,3 +112,41 @@ class ProofOfDeliveryResponse(BaseModel):
     is_simulated_gps: bool
     condition_status: str
     notes: Optional[str]
+
+
+class DeliveryExceptionCreate(BaseModel):
+    exception_type: str = Field(
+        pattern="^(recipient_unavailable|address_issue|refused|damaged_in_transit|weather_delay|other)$"
+    )
+    severity: str = Field(default="medium", pattern="^(low|medium|high|critical)$")
+    description: str = Field(min_length=3, max_length=1000)
+    reschedule_date: Optional[date] = None
+
+
+class DeliveryExceptionResolve(BaseModel):
+    resolution_notes: str = Field(min_length=3, max_length=1000)
+
+
+class DeliveryExceptionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    delivery_id: str
+    exception_type: str
+    severity: str
+    status: str
+    auto_rescheduled: bool
+    description: str
+    resolution_notes: Optional[str]
+    reported_at: datetime
+    resolved_at: Optional[datetime]
+
+
+class DeliveryPerformanceSummary(BaseModel):
+    total_deliveries: int
+    delivered_count: int
+    partially_delivered_count: int
+    failed_count: int
+    rescheduled_count: int
+    open_exceptions: int
+    completion_rate_pct: float

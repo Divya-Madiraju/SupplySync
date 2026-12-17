@@ -62,6 +62,9 @@ class Delivery(Base, TimestampMixin, TenantMixin):
     proof_of_delivery: Mapped[Optional["ProofOfDelivery"]] = relationship(
         back_populates="delivery", uselist=False, cascade="all, delete-orphan"
     )
+    exceptions: Mapped[list["DeliveryException"]] = relationship(
+        back_populates="delivery", cascade="all, delete-orphan"
+    )
 
 
 class DeliveryAssignment(Base, TimestampMixin, TenantMixin):
@@ -112,3 +115,27 @@ class ProofOfDelivery(Base, TimestampMixin, TenantMixin):
     )
 
     delivery: Mapped["Delivery"] = relationship(back_populates="proof_of_delivery")
+
+
+class DeliveryException(Base, TimestampMixin, TenantMixin):
+    """Failed or disrupted last-mile delivery exception record."""
+
+    __tablename__ = "delivery_exceptions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    delivery_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("deliveries.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    exception_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="medium")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
+    auto_rescheduled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    resolution_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reported_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    delivery: Mapped["Delivery"] = relationship(back_populates="exceptions")

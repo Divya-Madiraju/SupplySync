@@ -11,12 +11,14 @@ from app.core.database import utc_now
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
-from app.models.delivery import Delivery, DeliveryAssignment, ProofOfDelivery
+from app.models.delivery import Delivery, DeliveryAssignment, DeliveryException, ProofOfDelivery
 from app.models.fleet import Driver, Vehicle
 from app.models.shipment import Shipment
 from app.schemas.delivery import (
     DeliveryAssignRequest,
     DeliveryCreate,
+    DeliveryExceptionCreate,
+    DeliveryPerformanceSummary,
     DeliveryRescheduleRequest,
     DeliveryStatusUpdate,
     ProofOfDeliveryCreate,
@@ -335,3 +337,128 @@ def get_proof_of_delivery(
     if pod is None:
         raise NotFoundError("Proof of delivery not found")
     return pod
+
+
+def report_delivery_exception(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    delivery_id: str,
+    payload: DeliveryExceptionCreate,
+) -> DeliveryException:
+    dlv = get_delivery(db, organization_id=organization_id, delivery_id=delivery_id)
+    auto_resched = payload.reschedule_date is not None
+    exc = DeliveryException(
+        organization_id=organization_id,
+        delivery_id=dlv.id,
+        exception_type=payload.exception_type,
+        severity=payload.severity,
+        status="open",
+        auto_rescheduled=auto_resched,
+        description=payload.description.strip(),
+        reported_by_user_id=actor.id,
+    )
+    db.add(exc)
+
+    if auto_resched and payload.reschedule_date is not None:
+        dlv.rescheduled_date = payload.reschedule_date
+        dlv.scheduled_date = payload.reschedule_date
+        dlv.status = "rescheduled"
+    else:
+        dlv.status = "failed"
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="delivery.exception_reported",
+        entity_type="delivery_exception",
+        entity_id=exc.id,
+        details={"type": exc.exception_type, "auto_rescheduled": auto_resched},
+    )
+    db.commit()
+    db.refresh(exc)
+    return exc
+
+
+def list_delivery_exceptions(
+    db: Session, *, organization_id: str, delivery_id: str
+) -> list[DeliveryException]:
+    get_delivery(db, organization_id=organization_id, delivery_id=delivery_id)
+    return list(
+        db.execute(
+            select(DeliveryException)
+            .where(
+                DeliveryException.organization_id == organization_id,
+                DeliveryException.delivery_id == delivery_id,
+            )
+            .order_by(DeliveryException.reported_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def resolve_delivery_exception(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    exception_id: str,
+    resolution_notes: str,
+) -> DeliveryException:
+    exc = db.execute(
+        select(DeliveryException).where(
+            DeliveryException.organization_id == organization_id,
+            DeliveryException.id == exception_id,
+        )
+    ).scalar_one_or_none()
+    if exc is None:
+        raise NotFoundError("Delivery exception not found")
+
+    exc.status = "resolved"
+    exc.resolved_at = utc_now()
+    exc.resolution_notes = resolution_notes.strip()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="delivery.exception_resolved",
+        entity_type="delivery_exception",
+        entity_id=exc.id,
+    )
+    db.commit()
+    db.refresh(exc)
+    return exc
+
+
+def get_delivery_performance_summary(
+    db: Session, *, organization_id: str
+) -> DeliveryPerformanceSummary:
+    deliveries = list(
+        db.execute(select(Delivery).where(Delivery.organization_id == organization_id))
+        .scalars()
+        .all()
+    )
+    open_exc = list(
+        db.execute(
+            select(DeliveryException.id).where(
+                DeliveryException.organization_id == organization_id,
+                DeliveryException.status == "open",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    total = len(deliveries)
+    delivered = sum(1 for d in deliveries if d.status == "delivered")
+    return DeliveryPerformanceSummary(
+        total_deliveries=total,
+        delivered_count=delivered,
+        partially_delivered_count=sum(1 for d in deliveries if d.status == "partially_delivered"),
+        failed_count=sum(1 for d in deliveries if d.status == "failed"),
+        rescheduled_count=sum(1 for d in deliveries if d.status == "rescheduled"),
+        open_exceptions=len(open_exc),
+        completion_rate_pct=round((delivered / total) * 100, 2) if total else 0.0,
+    )
