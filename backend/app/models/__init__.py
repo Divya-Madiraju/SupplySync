@@ -36,6 +36,7 @@ from app.models.supplier import (
     SupplierContract,
     SupplierPerformanceRecord,
 )
+from app.models.transportation import TransportContract, Transporter
 from app.models.warehouse_inventory import (
     InventoryItem,
     InventoryTransfer,
@@ -81,4 +82,6 @@ __all__ = [
     "ShipmentTrackingEvent",
     "ShipmentMilestone",
     "ShipmentException",
+    "Transporter",
+    "TransportContract",
 ]

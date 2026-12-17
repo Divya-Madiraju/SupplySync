@@ -10,6 +10,7 @@ from app.api.v1.procurement import router as procurement_router
 from app.api.v1.products import router as products_router
 from app.api.v1.shipments import router as shipments_router
 from app.api.v1.suppliers import router as suppliers_router
+from app.api.v1.transportation import router as transportation_router
 from app.api.v1.warehouses import router as warehouses_router
 
 api_v1_router = APIRouter()
@@ -22,3 +23,4 @@ api_v1_router.include_router(procurement_router, tags=["Procurement Management"]
 api_v1_router.include_router(warehouses_router, tags=["Warehouse Management (WMS)"])
 api_v1_router.include_router(inventory_router, tags=["Inventory Control"])
 api_v1_router.include_router(shipments_router, tags=["Shipment Management"])
+api_v1_router.include_router(transportation_router, tags=["Transportation Management"])
