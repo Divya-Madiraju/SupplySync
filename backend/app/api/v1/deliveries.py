@@ -12,6 +12,10 @@ from app.models.auth import User
 from app.schemas.delivery import (
     DeliveryAssignRequest,
     DeliveryCreate,
+    DeliveryExceptionCreate,
+    DeliveryExceptionResolve,
+    DeliveryExceptionResponse,
+    DeliveryPerformanceSummary,
     DeliveryRescheduleRequest,
     DeliveryResponse,
     DeliveryStatusUpdate,
@@ -22,15 +26,27 @@ from app.services.delivery_service import (
     assign_delivery_driver,
     create_delivery,
     get_delivery,
+    get_delivery_performance_summary,
     get_proof_of_delivery,
     list_deliveries,
+    list_delivery_exceptions,
     notify_customer_delivery,
     record_proof_of_delivery,
+    report_delivery_exception,
     reschedule_delivery,
+    resolve_delivery_exception,
     update_delivery_status,
 )
 
 router = APIRouter(prefix="/deliveries")
+
+
+@router.get("/performance", response_model=DeliveryPerformanceSummary)
+def get_performance_summary(
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> DeliveryPerformanceSummary:
+    return get_delivery_performance_summary(db, organization_id=current_user.organization_id)
 
 
 @router.get("", response_model=PaginatedResponse[DeliveryResponse])
@@ -163,4 +179,50 @@ def post_delivery_pod(
         actor=current_user,
         delivery_id=delivery_id,
         payload=payload,
+    )
+
+
+@router.get("/{delivery_id}/exceptions", response_model=list[DeliveryExceptionResponse])
+def get_delivery_exceptions(
+    delivery_id: str,
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> list[DeliveryExceptionResponse]:
+    return [
+        DeliveryExceptionResponse.model_validate(e)
+        for e in list_delivery_exceptions(
+            db, organization_id=current_user.organization_id, delivery_id=delivery_id
+        )
+    ]
+
+
+@router.post("/{delivery_id}/exceptions", response_model=DeliveryExceptionResponse, status_code=status.HTTP_201_CREATED)
+def post_delivery_exception(
+    delivery_id: str,
+    payload: DeliveryExceptionCreate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> DeliveryExceptionResponse:
+    return report_delivery_exception(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        delivery_id=delivery_id,
+        payload=payload,
+    )
+
+
+@router.patch("/exceptions/{exception_id}/resolve", response_model=DeliveryExceptionResponse)
+def patch_resolve_delivery_exception(
+    exception_id: str,
+    payload: DeliveryExceptionResolve,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> DeliveryExceptionResponse:
+    return resolve_delivery_exception(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        exception_id=exception_id,
+        resolution_notes=payload.resolution_notes,
     )
