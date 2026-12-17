@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TenantMixin, TimestampMixin, generate_uuid, utc_now
@@ -74,3 +75,46 @@ class ContractAuditEvent(Base, TenantMixin):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     contract: Mapped["SupplierContract"] = relationship(back_populates="audit_events")
+
+
+class ContractSLA(Base, TimestampMixin, TenantMixin):
+    """Defined SLA threshold attached to a supplier contract."""
+
+    __tablename__ = "contract_slas"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    contract_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("supplier_contracts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    metric_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    metric_type: Mapped[str] = mapped_column(String(48), nullable=False, default="on_time_delivery")
+    target_value: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    comparator: Mapped[str] = mapped_column(String(12), nullable=False, default="gte")
+    unit: Mapped[str] = mapped_column(String(24), nullable=False, default="pct")
+    penalty_clause: Mapped[Optional[str]] = mapped_column(String(240), nullable=True)
+
+    contract: Mapped["SupplierContract"] = relationship(back_populates="slas")
+
+
+class ContractSLAMetric(Base, TenantMixin):
+    """Measured SLA observation period evaluated against a ContractSLA target."""
+
+    __tablename__ = "contract_sla_metrics"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    contract_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("supplier_contracts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sla_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("contract_slas.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    measurement_period: Mapped[str] = mapped_column(String(32), nullable=False)
+    observed_value: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    is_breach: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    recorded_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    contract: Mapped["SupplierContract"] = relationship(back_populates="sla_metrics")

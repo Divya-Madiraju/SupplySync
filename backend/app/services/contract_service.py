@@ -11,11 +11,20 @@ from app.core.database import utc_now
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
-from app.models.contract import ContractAuditEvent, ContractDocument, ContractVersion
+from app.models.contract import (
+    ContractAuditEvent,
+    ContractDocument,
+    ContractSLA,
+    ContractSLAMetric,
+    ContractVersion,
+)
 from app.models.supplier import Supplier, SupplierContract
 from app.schemas.contract import (
     ContractCreate,
     ContractDocumentCreate,
+    ContractPerformanceSummary,
+    ContractSLACreate,
+    ContractSLAMetricCreate,
     ContractUpdate,
     ContractVersionCreate,
 )
@@ -107,6 +116,8 @@ def get_contract(
             selectinload(SupplierContract.versions),
             selectinload(SupplierContract.documents),
             selectinload(SupplierContract.audit_events),
+            selectinload(SupplierContract.slas),
+            selectinload(SupplierContract.sla_metrics),
         )
     contract = db.execute(stmt).scalar_one_or_none()
     if contract is None:
@@ -430,3 +441,128 @@ def reject_contract(
     )
     db.commit()
     return get_contract(db, organization_id=organization_id, contract_id=contract.id, include_relations=True)
+
+
+def add_contract_sla(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    contract_id: str,
+    payload: ContractSLACreate,
+) -> ContractSLA:
+    contract = get_contract(db, organization_id=organization_id, contract_id=contract_id)
+    sla = ContractSLA(
+        organization_id=organization_id,
+        contract_id=contract.id,
+        metric_name=payload.metric_name.strip(),
+        metric_type=payload.metric_type,
+        target_value=payload.target_value,
+        comparator=payload.comparator,
+        unit=payload.unit.strip(),
+        penalty_clause=payload.penalty_clause,
+    )
+    db.add(sla)
+    db.flush()
+    _record_contract_event(
+        db,
+        organization_id=organization_id,
+        contract_id=contract.id,
+        actor_user_id=actor.id,
+        event_type="sla_defined",
+        summary=f"Defined SLA: {sla.metric_name} ({sla.comparator} {sla.target_value} {sla.unit})",
+    )
+    db.commit()
+    db.refresh(sla)
+    return sla
+
+
+def record_contract_sla_metric(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    contract_id: str,
+    payload: ContractSLAMetricCreate,
+) -> ContractSLAMetric:
+    contract = get_contract(db, organization_id=organization_id, contract_id=contract_id)
+    sla = db.execute(
+        select(ContractSLA).where(
+            ContractSLA.id == payload.sla_id,
+            ContractSLA.contract_id == contract.id,
+            ContractSLA.organization_id == organization_id,
+        )
+    ).scalar_one_or_none()
+    if sla is None:
+        raise NotFoundError("Contract SLA definition not found", details={"sla_id": payload.sla_id})
+
+    if sla.comparator == "gte":
+        is_breach = payload.observed_value < sla.target_value
+    else:
+        is_breach = payload.observed_value > sla.target_value
+
+    metric = ContractSLAMetric(
+        organization_id=organization_id,
+        contract_id=contract.id,
+        sla_id=sla.id,
+        measurement_period=payload.measurement_period.strip(),
+        observed_value=payload.observed_value,
+        is_breach=is_breach,
+        notes=payload.notes,
+        recorded_by_user_id=actor.id,
+    )
+    db.add(metric)
+    db.flush()
+
+    if is_breach:
+        if contract.risk_level in ("low", "medium"):
+            contract.risk_level = "high"
+        _record_contract_event(
+            db,
+            organization_id=organization_id,
+            contract_id=contract.id,
+            actor_user_id=actor.id,
+            event_type="sla_breach",
+            summary=f"SLA breach on {sla.metric_name} ({payload.observed_value} vs target {sla.target_value})",
+        )
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="contract.sla_measured",
+        entity_type="contract_sla_metric",
+        entity_id=metric.id,
+    )
+    db.commit()
+    db.refresh(metric)
+    return metric
+
+
+def get_contract_performance(
+    db: Session,
+    *,
+    organization_id: str,
+    contract_id: str,
+) -> ContractPerformanceSummary:
+    contract = get_contract(
+        db,
+        organization_id=organization_id,
+        contract_id=contract_id,
+        include_relations=True,
+    )
+    total_measurements = len(contract.sla_metrics)
+    breach_count = sum(1 for m in contract.sla_metrics if m.is_breach)
+    compliance_rate = (
+        round(((total_measurements - breach_count) / total_measurements) * 100.0, 2)
+        if total_measurements > 0
+        else 100.0
+    )
+    return ContractPerformanceSummary(
+        contract_id=contract.id,
+        contract_number=contract.contract_number,
+        total_slas=len(contract.slas),
+        total_measurements=total_measurements,
+        breach_count=breach_count,
+        compliance_rate_pct=compliance_rate,
+        risk_level=contract.risk_level,
+    )

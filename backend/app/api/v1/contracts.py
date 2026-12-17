@@ -16,19 +16,27 @@ from app.schemas.contract import (
     ContractDetailResponse,
     ContractDocumentCreate,
     ContractDocumentResponse,
+    ContractPerformanceSummary,
     ContractRejectRequest,
     ContractResponse,
+    ContractSLACreate,
+    ContractSLAMetricCreate,
+    ContractSLAMetricResponse,
+    ContractSLAResponse,
     ContractUpdate,
     ContractVersionCreate,
     ContractVersionResponse,
 )
 from app.services.contract_service import (
     add_contract_document,
+    add_contract_sla,
     add_contract_version,
     approve_contract,
     create_contract,
     get_contract,
+    get_contract_performance,
     list_contracts,
+    record_contract_sla_metric,
     reject_contract,
     submit_contract_for_approval,
     update_contract,
@@ -198,4 +206,49 @@ def post_reject_contract(
         actor=current_user,
         contract_id=contract_id,
         reason=payload.reason,
+    )
+
+
+@router.post("/{contract_id}/slas", response_model=ContractSLAResponse, status_code=status.HTTP_201_CREATED)
+def post_contract_sla(
+    contract_id: str,
+    payload: ContractSLACreate,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> ContractSLAResponse:
+    return add_contract_sla(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        payload=payload,
+    )
+
+
+@router.post("/{contract_id}/sla-metrics", response_model=ContractSLAMetricResponse, status_code=status.HTTP_201_CREATED)
+def post_contract_sla_metric(
+    contract_id: str,
+    payload: ContractSLAMetricCreate,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> ContractSLAMetricResponse:
+    return record_contract_sla_metric(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        payload=payload,
+    )
+
+
+@router.get("/{contract_id}/performance", response_model=ContractPerformanceSummary)
+def get_contract_sla_performance(
+    contract_id: str,
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> ContractPerformanceSummary:
+    return get_contract_performance(
+        db,
+        organization_id=current_user.organization_id,
+        contract_id=contract_id,
     )

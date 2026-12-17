@@ -125,6 +125,12 @@ class SupplierContract(Base, TimestampMixin, TenantMixin):
     audit_events: Mapped[list["ContractAuditEvent"]] = relationship(
         back_populates="contract", cascade="all, delete-orphan"
     )
+    slas: Mapped[list["ContractSLA"]] = relationship(
+        back_populates="contract", cascade="all, delete-orphan"
+    )
+    sla_metrics: Mapped[list["ContractSLAMetric"]] = relationship(
+        back_populates="contract", cascade="all, delete-orphan"
+    )
 
 
 class SupplierPerformanceRecord(Base, TimestampMixin, TenantMixin):
