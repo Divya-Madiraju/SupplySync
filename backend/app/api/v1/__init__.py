@@ -6,6 +6,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.compliance import router as compliance_router
 from app.api.v1.contracts import router as contracts_router
 from app.api.v1.deliveries import router as deliveries_router
+from app.api.v1.finance import router as finance_router
 from app.api.v1.fleet import router as fleet_router
 from app.api.v1.freight import router as freight_router
 from app.api.v1.health import router as health_router
@@ -44,3 +45,4 @@ api_v1_router.include_router(quality_router, tags=["Quality Control Management"]
 api_v1_router.include_router(compliance_router, tags=["Supply Chain Compliance"])
 api_v1_router.include_router(returns_router, tags=["Reverse Logistics & Returns"])
 api_v1_router.include_router(trade_router, tags=["Import & Export Trade"])
+api_v1_router.include_router(finance_router, tags=["Supply Chain Finance"])
