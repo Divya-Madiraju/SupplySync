@@ -90,3 +90,31 @@ class RmaReplacementRequest(BaseModel):
     destination_name: str = Field(default="Customer Site", max_length=160)
     carrier_name: Optional[str] = Field(default=None, max_length=120)
     actual_cost: Optional[Decimal] = Field(default=None, ge=0)
+
+
+class ReturnInspectionCreate(BaseModel):
+    return_item_id: Optional[str] = None
+    inspected_condition: str = Field(
+        default="resalable",
+        pattern="^(resalable|repairable|refurbishable|damaged_beyond_repair|scrap)$",
+    )
+    recommended_disposition: str = Field(
+        default="restock",
+        pattern="^(restock|repair|refurbish|dispose|replace)$",
+    )
+    restock_quantity: int = Field(default=0, ge=0)
+    notes: Optional[str] = None
+
+
+class ReturnInspectionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    rma_id: str
+    return_item_id: Optional[str]
+    inspector_user_id: Optional[str]
+    inspected_condition: str
+    recommended_disposition: str
+    restock_quantity: int
+    notes: Optional[str]
+    inspected_at: datetime

@@ -12,6 +12,8 @@ from app.models.auth import User
 from app.schemas.returns import (
     ReturnAuthorizationCreate,
     ReturnAuthorizationResponse,
+    ReturnInspectionCreate,
+    ReturnInspectionResponse,
     RmaApproveRequest,
     RmaRejectRequest,
     RmaReplacementRequest,
@@ -20,7 +22,9 @@ from app.services.returns_service import (
     approve_rma,
     create_rma,
     get_rma,
+    inspect_return,
     issue_rma_replacement,
+    list_rma_inspections,
     list_rmas,
     receive_rma,
     reject_rma,
@@ -129,6 +133,36 @@ def post_replace_rma(
     db: Session = Depends(get_db),
 ) -> ReturnAuthorizationResponse:
     return issue_rma_replacement(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        rma_id=rma_id,
+        payload=payload,
+    )
+
+
+@router.get("/rmas/{rma_id}/inspections", response_model=list[ReturnInspectionResponse])
+def get_rma_inspections(
+    rma_id: str,
+    current_user: User = Depends(require_permissions("returns:read")),
+    db: Session = Depends(get_db),
+) -> list[ReturnInspectionResponse]:
+    return [
+        ReturnInspectionResponse.model_validate(i)
+        for i in list_rma_inspections(
+            db, organization_id=current_user.organization_id, rma_id=rma_id
+        )
+    ]
+
+
+@router.post("/rmas/{rma_id}/inspect", response_model=ReturnInspectionResponse, status_code=status.HTTP_201_CREATED)
+def post_inspect_rma(
+    rma_id: str,
+    payload: ReturnInspectionCreate,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> ReturnInspectionResponse:
+    return inspect_return(
         db,
         organization_id=current_user.organization_id,
         actor=current_user,

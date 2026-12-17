@@ -47,6 +47,9 @@ class ReturnAuthorization(Base, TimestampMixin, TenantMixin):
     items: Mapped[list["ReturnItem"]] = relationship(
         back_populates="rma", cascade="all, delete-orphan"
     )
+    inspections: Mapped[list["ReturnInspection"]] = relationship(
+        back_populates="rma", cascade="all, delete-orphan"
+    )
 
 
 class ReturnItem(Base, TenantMixin):
@@ -68,3 +71,27 @@ class ReturnItem(Base, TenantMixin):
     disposition: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
 
     rma: Mapped["ReturnAuthorization"] = relationship(back_populates="items")
+
+
+class ReturnInspection(Base, TenantMixin):
+    """Inspection of returned goods determining restock, repair, refurbish, or disposal."""
+
+    __tablename__ = "return_inspections"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    rma_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("return_authorizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    return_item_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("return_items.id", ondelete="SET NULL"), nullable=True
+    )
+    inspector_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    inspected_condition: Mapped[str] = mapped_column(String(32), nullable=False, default="resalable")
+    recommended_disposition: Mapped[str] = mapped_column(String(32), nullable=False, default="restock")
+    restock_quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    inspected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    rma: Mapped["ReturnAuthorization"] = relationship(back_populates="inspections")
