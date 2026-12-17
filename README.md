@@ -39,9 +39,14 @@ npm run dev
 cd backend
 pytest -v
 
-# Frontend tests
+# Frontend unit tests (Vitest)
 cd frontend
 npm test
+
+# Frontend E2E tests (Playwright)
+cd frontend
+npm run build
+npm run test:e2e
 ```
 
 ### Measuring First-Party Lines of Code
@@ -49,8 +54,15 @@ npm test
 python scripts/count_loc.py
 ```
 
+## Implemented Modules (Phases 1–3)
+
+- **Phase 1 (Foundation)**: Multi-tenant Organizations, RBAC Permissions & Roles, JWT Refresh Rotation, Immutable Audit Logs, Docker Compose & CI/CD.
+- **Phase 2 (Core Supply Chain)**: Product Catalog, Supplier Management, Procurement & PO Workflows, Warehouse Management (WMS), Inventory Control, Stock Transfers & Lot Tracking.
+- **Phase 3 (Logistics & Transportation)**: Shipment Management, Simulated-GPS & Manual Shipment Tracking, Milestones & Exceptions, Transportation Providers & Contracts, Fleet Vehicles, RBAC-Protected Drivers, Offline Route Planning & 2-Opt Optimization, Delivery Management, Proof of Delivery (POD), Freight Tariffs, Variance Invoice Auditing, and Logistics Executive Dashboard.
+
 ## Documentation
 
 - [System Architecture](docs/architecture.md)
 - [Database Schema](docs/database-schema.md)
 - [API Reference](docs/api-reference.md)
+- [Deployment Guide](docs/deployment.md)
