@@ -72,3 +72,21 @@ class ReturnAuthorizationResponse(BaseModel):
     notes: Optional[str]
     items: list[ReturnItemResponse] = []
     created_at: datetime
+
+
+class RmaApproveRequest(BaseModel):
+    create_return_shipment: bool = False
+    origin_name: Optional[str] = Field(default=None, max_length=160)
+    destination_name: Optional[str] = Field(default=None, max_length=160)
+    carrier_name: Optional[str] = Field(default=None, max_length=120)
+
+
+class RmaRejectRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class RmaReplacementRequest(BaseModel):
+    origin_name: str = Field(default="Distribution Hub", max_length=160)
+    destination_name: str = Field(default="Customer Site", max_length=160)
+    carrier_name: Optional[str] = Field(default=None, max_length=120)
+    actual_cost: Optional[Decimal] = Field(default=None, ge=0)
