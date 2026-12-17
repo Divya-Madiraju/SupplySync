@@ -7,12 +7,15 @@ from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError
+from app.core.database import utc_now
+from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.models.auth import User
-from app.models.freight import FreightRate, TransportationExpense
+from app.models.freight import FreightInvoice, FreightRate, TransportationExpense
 from app.schemas.freight import (
+    FreightAuditReport,
     FreightCostEstimateRequest,
     FreightCostEstimateResponse,
+    FreightInvoiceCreate,
     FreightRateCreate,
     TransportationExpenseCreate,
 )
@@ -152,4 +155,115 @@ def list_transportation_expenses(db: Session, *, organization_id: str) -> list[T
         )
         .scalars()
         .all()
+    )
+
+
+def create_freight_invoice(
+    db: Session, *, organization_id: str, actor: User, payload: FreightInvoiceCreate
+) -> FreightInvoice:
+    num = payload.invoice_number.strip().upper()
+    dup = db.execute(
+        select(FreightInvoice.id).where(
+            FreightInvoice.organization_id == organization_id,
+            FreightInvoice.invoice_number == num,
+        )
+    ).scalar_one_or_none()
+    if dup:
+        raise ConflictError("Freight invoice number already exists")
+
+    variance = (payload.billed_amount - payload.estimated_amount).quantize(Decimal("0.01"))
+    # Flag disputed if billed exceeds estimate by >5% or >$25
+    threshold = max(Decimal("25.00"), payload.estimated_amount * Decimal("0.05"))
+    audit_status = "disputed" if variance > threshold else "approved"
+
+    inv = FreightInvoice(
+        organization_id=organization_id,
+        invoice_number=num,
+        transporter_id=payload.transporter_id,
+        shipment_id=payload.shipment_id,
+        invoice_date=payload.invoice_date,
+        due_date=payload.due_date,
+        estimated_amount=payload.estimated_amount,
+        billed_amount=payload.billed_amount,
+        variance_amount=variance,
+        currency=payload.currency.upper(),
+        audit_status=audit_status,
+        notes=payload.notes,
+    )
+    db.add(inv)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="freight.invoice_audited",
+        entity_type="freight_invoice",
+        entity_id=inv.id,
+        details={"invoice_number": num, "audit_status": audit_status, "variance": str(variance)},
+    )
+    db.commit()
+    db.refresh(inv)
+    return inv
+
+
+def list_freight_invoices(db: Session, *, organization_id: str) -> list[FreightInvoice]:
+    return list(
+        db.execute(
+            select(FreightInvoice)
+            .where(FreightInvoice.organization_id == organization_id)
+            .order_by(FreightInvoice.invoice_date.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def pay_freight_invoice(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    invoice_id: str,
+    payment_reference: str,
+) -> FreightInvoice:
+    inv = db.execute(
+        select(FreightInvoice).where(
+            FreightInvoice.organization_id == organization_id,
+            FreightInvoice.id == invoice_id,
+        )
+    ).scalar_one_or_none()
+    if inv is None:
+        raise NotFoundError("Freight invoice not found")
+    if inv.audit_status == "disputed":
+        raise ValidationDomainError("Cannot pay a disputed freight invoice prior to resolution")
+
+    inv.audit_status = "paid"
+    inv.payment_reference = payment_reference.strip()
+    inv.paid_at = utc_now()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="freight.invoice_paid",
+        entity_type="freight_invoice",
+        entity_id=inv.id,
+        details={"payment_reference": inv.payment_reference},
+    )
+    db.commit()
+    db.refresh(inv)
+    return inv
+
+
+def get_freight_audit_report(db: Session, *, organization_id: str) -> FreightAuditReport:
+    invoices = list_freight_invoices(db, organization_id=organization_id)
+    expenses = list_transportation_expenses(db, organization_id=organization_id)
+    return FreightAuditReport(
+        total_invoices=len(invoices),
+        approved_count=sum(1 for i in invoices if i.audit_status == "approved"),
+        disputed_count=sum(1 for i in invoices if i.audit_status == "disputed"),
+        paid_count=sum(1 for i in invoices if i.audit_status == "paid"),
+        total_estimated_amount=sum((i.estimated_amount for i in invoices), Decimal("0.00")),
+        total_billed_amount=sum((i.billed_amount for i in invoices), Decimal("0.00")),
+        total_variance_amount=sum((i.variance_amount for i in invoices), Decimal("0.00")),
+        total_expenses_amount=sum((e.amount for e in expenses), Decimal("0.00")),
     )

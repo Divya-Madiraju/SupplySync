@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import (
     Boolean,
     Date,
+    DateTime,
     ForeignKey,
     Numeric,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -59,4 +61,32 @@ class TransportationExpense(Base, TimestampMixin, TenantMixin):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
     distance_km: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class FreightInvoice(Base, TimestampMixin, TenantMixin):
+    """Carrier freight invoice audited against estimated shipment freight cost."""
+
+    __tablename__ = "freight_invoices"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "invoice_number", name="uq_freight_invoices_org_num"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    invoice_number: Mapped[str] = mapped_column(String(64), nullable=False)
+    transporter_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("transporters.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    shipment_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("shipments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    invoice_date: Mapped[date] = mapped_column(Date, nullable=False)
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    estimated_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    billed_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    variance_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    audit_status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    payment_reference: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

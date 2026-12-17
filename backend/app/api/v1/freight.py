@@ -9,18 +9,26 @@ from app.core.database import get_db
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.freight import (
+    FreightAuditReport,
     FreightCostEstimateRequest,
     FreightCostEstimateResponse,
+    FreightInvoiceCreate,
+    FreightInvoicePaymentRequest,
+    FreightInvoiceResponse,
     FreightRateCreate,
     FreightRateResponse,
     TransportationExpenseCreate,
     TransportationExpenseResponse,
 )
 from app.services.freight_service import (
+    create_freight_invoice,
     create_freight_rate,
     estimate_freight_cost,
+    get_freight_audit_report,
+    list_freight_invoices,
     list_freight_rates,
     list_transportation_expenses,
+    pay_freight_invoice,
     record_transportation_expense,
 )
 
@@ -86,3 +94,52 @@ def post_expense(
         actor=current_user,
         payload=payload,
     )
+
+
+@router.get("/invoices", response_model=list[FreightInvoiceResponse])
+def get_freight_invoices(
+    current_user: User = Depends(require_permissions("freight:read")),
+    db: Session = Depends(get_db),
+) -> list[FreightInvoiceResponse]:
+    return [
+        FreightInvoiceResponse.model_validate(i)
+        for i in list_freight_invoices(db, organization_id=current_user.organization_id)
+    ]
+
+
+@router.post("/invoices", response_model=FreightInvoiceResponse, status_code=status.HTTP_201_CREATED)
+def post_freight_invoice(
+    payload: FreightInvoiceCreate,
+    current_user: User = Depends(require_permissions("freight:write")),
+    db: Session = Depends(get_db),
+) -> FreightInvoiceResponse:
+    return create_freight_invoice(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.post("/invoices/{invoice_id}/pay", response_model=FreightInvoiceResponse)
+def post_pay_freight_invoice(
+    invoice_id: str,
+    payload: FreightInvoicePaymentRequest,
+    current_user: User = Depends(require_permissions("freight:write")),
+    db: Session = Depends(get_db),
+) -> FreightInvoiceResponse:
+    return pay_freight_invoice(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        invoice_id=invoice_id,
+        payment_reference=payload.payment_reference,
+    )
+
+
+@router.get("/audit-report", response_model=FreightAuditReport)
+def get_audit_report(
+    current_user: User = Depends(require_permissions("freight:read")),
+    db: Session = Depends(get_db),
+) -> FreightAuditReport:
+    return get_freight_audit_report(db, organization_id=current_user.organization_id)

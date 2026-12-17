@@ -20,7 +20,7 @@ from app.models.fleet import (
     VehicleMaintenanceRecord,
     VehicleType,
 )
-from app.models.freight import FreightRate, TransportationExpense
+from app.models.freight import FreightInvoice, FreightRate, TransportationExpense
 from app.models.procurement import (
     GoodsReceipt,
     GoodsReceiptItem,
@@ -111,4 +111,5 @@ __all__ = [
     "DeliveryException",
     "FreightRate",
     "TransportationExpense",
+    "FreightInvoice",
 ]
