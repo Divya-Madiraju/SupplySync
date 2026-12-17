@@ -6,6 +6,7 @@ import { AdminPage } from "./pages/AdminPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
+import { ProcurementPage } from "./pages/ProcurementPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
 
@@ -29,15 +30,7 @@ const AppRoutes: React.FC = () => {
       <Route element={<AppShell />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/suppliers" element={<SuppliersPage />} />
-        <Route
-          path="/procurement"
-          element={
-            <ModulePlaceholderPage
-              title="Procurement Management"
-              description="Purchase requisitions, RFQs, purchase orders, and receiving"
-            />
-          }
-        />
+        <Route path="/procurement" element={<ProcurementPage />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route
           path="/warehouses"

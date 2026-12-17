@@ -175,3 +175,52 @@ export interface SupplierDetail extends Supplier {
   contracts: SupplierContract[];
   performance_records: SupplierPerformanceRecord[];
 }
+
+export interface PurchaseOrderItem {
+  id: string;
+  purchase_order_id: string;
+  product_id?: string | null;
+  sku_snapshot: string;
+  description: string;
+  quantity_ordered: number;
+  quantity_received: number;
+  unit_price: string;
+  line_total: string;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  organization_id: string;
+  po_number: string;
+  supplier_id: string;
+  order_date: string;
+  expected_delivery_date?: string | null;
+  currency: string;
+  subtotal: string;
+  tax_amount: string;
+  total_amount: string;
+  status: string;
+  items: PurchaseOrderItem[];
+  created_at: string;
+}
+
+export interface PurchaseRequisition {
+  id: string;
+  requisition_number: string;
+  department: string;
+  priority: string;
+  estimated_total: string;
+  currency: string;
+  status: string;
+  created_at: string;
+}
+
+export interface ProcurementSummary {
+  total_purchase_orders: number;
+  pending_approval_orders: number;
+  open_orders: number;
+  received_orders: number;
+  total_committed_spend: string;
+  total_invoiced_amount: string;
+  pending_requisitions: number;
+}

@@ -10,6 +10,17 @@ from app.models.auth import (
     role_permissions,
     user_roles,
 )
+from app.models.procurement import (
+    GoodsReceipt,
+    GoodsReceiptItem,
+    ProcurementBudget,
+    PurchaseInvoice,
+    PurchaseOrder,
+    PurchaseOrderItem,
+    PurchaseRequisition,
+    RequestForQuotation,
+    SupplierQuotation,
+)
 from app.models.product import Product, ProductCategory
 from app.models.supplier import (
     Supplier,
@@ -33,4 +44,13 @@ __all__ = [
     "SupplierContact",
     "SupplierContract",
     "SupplierPerformanceRecord",
+    "ProcurementBudget",
+    "PurchaseRequisition",
+    "RequestForQuotation",
+    "SupplierQuotation",
+    "PurchaseOrder",
+    "PurchaseOrderItem",
+    "GoodsReceipt",
+    "GoodsReceiptItem",
+    "PurchaseInvoice",
 ]
