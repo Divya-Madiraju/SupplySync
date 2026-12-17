@@ -62,3 +62,21 @@ def test_transportation_analytics_aggregation(client: TestClient) -> None:
     assert body["total_freight_billed"] == "500.00"
     assert body["total_transport_expenses"] == "240.00"
     assert body["transporter_performance"][0]["matched_shipments"] == 1
+
+    # Add disputed freight invoice -> surfaces on logistics dashboard alerts
+    client.post(
+        "/api/v1/freight/invoices",
+        headers=headers,
+        json={
+            "invoice_number": "FI-DISP",
+            "invoice_date": "2026-12-17",
+            "due_date": "2027-01-16",
+            "estimated_amount": "500.00",
+            "billed_amount": "750.00",
+        },
+    )
+    dash = client.get("/api/v1/logistics/dashboard", headers=headers)
+    assert dash.status_code == 200
+    d_body = dash.json()
+    assert d_body["disputed_freight_invoices"] == 1
+    assert any(a["category"] == "freight_dispute" for a in d_body["attention_alerts"])

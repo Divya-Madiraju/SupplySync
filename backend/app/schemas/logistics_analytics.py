@@ -42,3 +42,21 @@ class TransportationAnalyticsResponse(BaseModel):
     total_transport_expenses: Decimal
     expenses_by_type: list[ExpenseByTypeItem]
     transporter_performance: list[TransporterAnalyticsItem]
+
+
+class LogisticsAlertItem(BaseModel):
+    category: str
+    severity: str
+    title: str
+    reference_id: str
+
+
+class LogisticsDashboardResponse(BaseModel):
+    analytics: TransportationAnalyticsResponse
+    active_deliveries: int
+    pending_deliveries: int
+    open_shipment_exceptions: int
+    open_delivery_exceptions: int
+    disputed_freight_invoices: int
+    expiring_driver_credentials: int
+    attention_alerts: list[LogisticsAlertItem]

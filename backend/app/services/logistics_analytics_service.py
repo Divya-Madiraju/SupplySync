@@ -9,16 +9,20 @@ from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.delivery import Delivery, DeliveryException
 from app.models.fleet import FuelRecord, Vehicle, VehicleMaintenanceRecord
 from app.models.freight import FreightInvoice, TransportationExpense
 from app.models.route import Route
-from app.models.shipment import Shipment
+from app.models.shipment import Shipment, ShipmentException
 from app.models.transportation import Transporter
 from app.schemas.logistics_analytics import (
     ExpenseByTypeItem,
+    LogisticsAlertItem,
+    LogisticsDashboardResponse,
     TransportationAnalyticsResponse,
     TransporterAnalyticsItem,
 )
+from app.services.fleet_service import list_driver_compliance_alerts
 
 
 def _ensure_utc(dt):
@@ -146,4 +150,97 @@ def get_transportation_analytics(
             for k, v in sorted(exp_buckets.items())
         ],
         transporter_performance=transporter_items,
+    )
+
+
+def get_logistics_dashboard(
+    db: Session, *, organization_id: str
+) -> LogisticsDashboardResponse:
+    analytics = get_transportation_analytics(db, organization_id=organization_id)
+    deliveries = list(
+        db.execute(select(Delivery).where(Delivery.organization_id == organization_id))
+        .scalars()
+        .all()
+    )
+    open_shp_exc = list(
+        db.execute(
+            select(ShipmentException).where(
+                ShipmentException.organization_id == organization_id,
+                ShipmentException.status != "resolved",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    open_dlv_exc = list(
+        db.execute(
+            select(DeliveryException).where(
+                DeliveryException.organization_id == organization_id,
+                DeliveryException.status == "open",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    disputed_inv = list(
+        db.execute(
+            select(FreightInvoice).where(
+                FreightInvoice.organization_id == organization_id,
+                FreightInvoice.audit_status == "disputed",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    compliance_alerts = list_driver_compliance_alerts(db, organization_id=organization_id, days_ahead=30)
+
+    alerts: list[LogisticsAlertItem] = []
+    for exc in open_shp_exc[:5]:
+        alerts.append(
+            LogisticsAlertItem(
+                category="shipment_exception",
+                severity=exc.severity,
+                title=f"Shipment exception ({exc.exception_type}): {exc.description[:80]}",
+                reference_id=exc.shipment_id,
+            )
+        )
+    for exc in open_dlv_exc[:5]:
+        alerts.append(
+            LogisticsAlertItem(
+                category="delivery_exception",
+                severity=exc.severity,
+                title=f"Delivery exception ({exc.exception_type}): {exc.description[:80]}",
+                reference_id=exc.delivery_id,
+            )
+        )
+    for inv in disputed_inv[:5]:
+        alerts.append(
+            LogisticsAlertItem(
+                category="freight_dispute",
+                severity="high",
+                title=f"Disputed freight invoice {inv.invoice_number} (variance {inv.variance_amount} {inv.currency})",
+                reference_id=inv.id,
+            )
+        )
+    for ca in compliance_alerts[:5]:
+        alerts.append(
+            LogisticsAlertItem(
+                category="driver_compliance",
+                severity="high" if ca.days_remaining <= 7 else "medium",
+                title=f"Driver {ca.full_name} {ca.alert_type} expires in {ca.days_remaining}d",
+                reference_id=ca.driver_id,
+            )
+        )
+
+    return LogisticsDashboardResponse(
+        analytics=analytics,
+        active_deliveries=sum(
+            1 for d in deliveries if d.status in {"assigned", "out_for_delivery", "rescheduled"}
+        ),
+        pending_deliveries=sum(1 for d in deliveries if d.status == "scheduled"),
+        open_shipment_exceptions=len(open_shp_exc),
+        open_delivery_exceptions=len(open_dlv_exc),
+        disputed_freight_invoices=len(disputed_inv),
+        expiring_driver_credentials=len(compliance_alerts),
+        attention_alerts=alerts,
     )
