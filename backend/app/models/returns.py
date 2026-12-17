@@ -53,6 +53,9 @@ class ReturnAuthorization(Base, TimestampMixin, TenantMixin):
     repairs: Mapped[list["RepairRefurbishmentOrder"]] = relationship(
         back_populates="rma", cascade="all, delete-orphan"
     )
+    disposals: Mapped[list["DisposalRecord"]] = relationship(
+        back_populates="rma", cascade="all, delete-orphan"
+    )
 
 
 class ReturnItem(Base, TenantMixin):
@@ -129,3 +132,33 @@ class RepairRefurbishmentOrder(Base, TimestampMixin, TenantMixin):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     rma: Mapped["ReturnAuthorization"] = relationship(back_populates="repairs")
+
+
+class DisposalRecord(Base, TimestampMixin, TenantMixin):
+    """Disposition and environmental disposal record for unrecoverable returned goods."""
+
+    __tablename__ = "disposal_records"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "disposal_number", name="uq_disposal_org_num"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    rma_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("return_authorizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    return_item_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("return_items.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    disposal_number: Mapped[str] = mapped_column(String(50), nullable=False)
+    disposal_method: Mapped[str] = mapped_column(String(32), nullable=False, default="recycle")
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    disposal_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    salvage_value: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    disposed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    rma: Mapped["ReturnAuthorization"] = relationship(back_populates="disposals")

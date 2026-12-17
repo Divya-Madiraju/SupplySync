@@ -10,6 +10,8 @@ from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.returns import (
+    DisposalRecordCreate,
+    DisposalRecordResponse,
     RepairOrderComplete,
     RepairOrderCreate,
     RepairOrderResponse,
@@ -17,18 +19,23 @@ from app.schemas.returns import (
     ReturnAuthorizationResponse,
     ReturnInspectionCreate,
     ReturnInspectionResponse,
+    ReverseLogisticsAnalyticsResponse,
     RmaApproveRequest,
     RmaRejectRequest,
     RmaReplacementRequest,
 )
 from app.services.returns_service import (
     approve_rma,
+    complete_disposal_record,
     complete_repair_order,
+    create_disposal_record,
     create_repair_order,
     create_rma,
+    get_reverse_logistics_analytics,
     get_rma,
     inspect_return,
     issue_rma_replacement,
+    list_disposals,
     list_repair_orders,
     list_rma_inspections,
     list_rmas,
@@ -238,3 +245,51 @@ def post_complete_repair(
         repair_id=repair_id,
         payload=payload,
     )
+
+
+@router.get("/disposals", response_model=list[DisposalRecordResponse])
+def get_disposals(
+    rma_id: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("returns:read")),
+    db: Session = Depends(get_db),
+) -> list[DisposalRecordResponse]:
+    return [
+        DisposalRecordResponse.model_validate(d)
+        for d in list_disposals(db, organization_id=current_user.organization_id, rma_id=rma_id)
+    ]
+
+
+@router.post("/disposals", response_model=DisposalRecordResponse, status_code=status.HTTP_201_CREATED)
+def post_disposal(
+    payload: DisposalRecordCreate,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> DisposalRecordResponse:
+    return create_disposal_record(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.post("/disposals/{disposal_id}/complete", response_model=DisposalRecordResponse)
+def post_complete_disposal(
+    disposal_id: str,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> DisposalRecordResponse:
+    return complete_disposal_record(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        disposal_id=disposal_id,
+    )
+
+
+@router.get("/analytics", response_model=ReverseLogisticsAnalyticsResponse)
+def get_analytics(
+    current_user: User = Depends(require_permissions("returns:read")),
+    db: Session = Depends(get_db),
+) -> ReverseLogisticsAnalyticsResponse:
+    return get_reverse_logistics_analytics(db, organization_id=current_user.organization_id)

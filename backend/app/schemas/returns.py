@@ -153,3 +153,48 @@ class RepairOrderResponse(BaseModel):
     completed_at: Optional[datetime]
     notes: Optional[str]
     created_at: datetime
+
+
+class DisposalRecordCreate(BaseModel):
+    rma_id: str
+    return_item_id: Optional[str] = None
+    disposal_method: str = Field(
+        default="recycle", pattern="^(recycle|scrap|hazmat_disposal|donate)$"
+    )
+    quantity: int = Field(default=1, ge=1)
+    disposal_cost: Decimal = Field(default=Decimal("0.00"), ge=0)
+    salvage_value: Decimal = Field(default=Decimal("0.00"), ge=0)
+    notes: Optional[str] = None
+
+
+class DisposalRecordResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    rma_id: str
+    return_item_id: Optional[str]
+    approved_by_user_id: Optional[str]
+    disposal_number: str
+    disposal_method: str
+    quantity: int
+    disposal_cost: Decimal
+    salvage_value: Decimal
+    status: str
+    disposed_at: Optional[datetime]
+    notes: Optional[str]
+    created_at: datetime
+
+
+class ReverseLogisticsAnalyticsResponse(BaseModel):
+    total_rmas: int
+    open_rmas: int
+    completed_rmas: int
+    rejected_rmas: int
+    total_estimated_cost: Decimal
+    total_actual_cost: Decimal
+    total_repair_cost: Decimal
+    total_disposal_cost: Decimal
+    total_salvage_value: Decimal
+    net_reverse_cost: Decimal
+    return_rate_by_reason: dict[str, int]
+    dispositions: dict[str, int]

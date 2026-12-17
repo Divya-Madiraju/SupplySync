@@ -225,3 +225,91 @@ export interface ComplianceViolation {
   corrective_action?: string | null;
   status: string;
 }
+
+export interface ReturnItem {
+  id: string;
+  rma_id: string;
+  product_id?: string | null;
+  sku_snapshot: string;
+  lot_number?: string | null;
+  quantity_returned: number;
+  condition_reported: string;
+  disposition: string;
+}
+
+export interface ReturnAuthorization {
+  id: string;
+  organization_id: string;
+  rma_number: string;
+  shipment_id?: string | null;
+  return_shipment_id?: string | null;
+  warehouse_id?: string | null;
+  supplier_id?: string | null;
+  return_type: string;
+  reason_code: string;
+  status: string;
+  estimated_cost: string;
+  actual_cost: string;
+  currency: string;
+  requested_at: string;
+  approved_at?: string | null;
+  notes?: string | null;
+  items: ReturnItem[];
+}
+
+export interface ReturnInspection {
+  id: string;
+  rma_id: string;
+  return_item_id?: string | null;
+  inspected_condition: string;
+  recommended_disposition: string;
+  restock_quantity: number;
+  notes?: string | null;
+  inspected_at: string;
+}
+
+export interface RepairRefurbishmentOrder {
+  id: string;
+  rma_id: string;
+  return_item_id?: string | null;
+  order_number: string;
+  work_type: string;
+  status: string;
+  quantity: number;
+  repair_cost: string;
+  restock_on_complete: boolean;
+  started_at?: string | null;
+  completed_at?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface DisposalRecord {
+  id: string;
+  rma_id: string;
+  return_item_id?: string | null;
+  disposal_number: string;
+  disposal_method: string;
+  quantity: number;
+  disposal_cost: string;
+  salvage_value: string;
+  status: string;
+  disposed_at?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface ReverseLogisticsAnalytics {
+  total_rmas: number;
+  open_rmas: number;
+  completed_rmas: number;
+  rejected_rmas: number;
+  total_estimated_cost: string;
+  total_actual_cost: string;
+  total_repair_cost: string;
+  total_disposal_cost: string;
+  total_salvage_value: string;
+  net_reverse_cost: string;
+  return_rate_by_reason: Record<string, number>;
+  dispositions: Record<string, number>;
+}

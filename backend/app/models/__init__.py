@@ -56,6 +56,7 @@ from app.models.quality import (
     QualityInspection,
 )
 from app.models.returns import (
+    DisposalRecord,
     RepairRefurbishmentOrder,
     ReturnAuthorization,
     ReturnInspection,
@@ -121,6 +122,7 @@ __all__ = [
     "ReturnItem",
     "ReturnInspection",
     "RepairRefurbishmentOrder",
+    "DisposalRecord",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",
