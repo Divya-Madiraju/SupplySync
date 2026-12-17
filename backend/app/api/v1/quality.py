@@ -12,6 +12,9 @@ from app.models.auth import User
 from app.schemas.quality import (
     ChecklistItemCreate,
     ChecklistItemResponse,
+    QualityDefectCreate,
+    QualityDefectResponse,
+    QualityDefectUpdate,
     QualityInspectionCreate,
     QualityInspectionResponse,
     QualityInspectionUpdate,
@@ -20,7 +23,10 @@ from app.services.quality_service import (
     add_checklist_item,
     create_inspection,
     get_inspection,
+    list_defects,
     list_inspections,
+    record_quality_defect,
+    update_defect,
     update_inspection,
 )
 
@@ -109,5 +115,59 @@ def post_checklist_item(
         organization_id=current_user.organization_id,
         actor=current_user,
         inspection_id=inspection_id,
+        payload=payload,
+    )
+
+
+@router.get("/defects", response_model=list[QualityDefectResponse])
+def get_defects(
+    severity: str | None = Query(default=None),
+    non_conformance_status: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("quality:read")),
+    db: Session = Depends(get_db),
+) -> list[QualityDefectResponse]:
+    return [
+        QualityDefectResponse.model_validate(d)
+        for d in list_defects(
+            db,
+            organization_id=current_user.organization_id,
+            severity=severity,
+            status_filter=non_conformance_status,
+        )
+    ]
+
+
+@router.post(
+    "/inspections/{inspection_id}/defects",
+    response_model=QualityDefectResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_inspection_defect(
+    inspection_id: str,
+    payload: QualityDefectCreate,
+    current_user: User = Depends(require_permissions("quality:write")),
+    db: Session = Depends(get_db),
+) -> QualityDefectResponse:
+    return record_quality_defect(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        inspection_id=inspection_id,
+        payload=payload,
+    )
+
+
+@router.patch("/defects/{defect_id}", response_model=QualityDefectResponse)
+def patch_defect(
+    defect_id: str,
+    payload: QualityDefectUpdate,
+    current_user: User = Depends(require_permissions("quality:write")),
+    db: Session = Depends(get_db),
+) -> QualityDefectResponse:
+    return update_defect(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        defect_id=defect_id,
         payload=payload,
     )

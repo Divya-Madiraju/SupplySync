@@ -57,6 +57,42 @@ class QualityInspectionUpdate(BaseModel):
     notes: Optional[str] = None
 
 
+class QualityDefectCreate(BaseModel):
+    defect_code: str = Field(min_length=2, max_length=48)
+    category: str = Field(
+        default="functional",
+        pattern="^(dimensional|cosmetic|functional|contamination|packaging|documentation)$",
+    )
+    severity: str = Field(default="minor", pattern="^(minor|major|critical)$")
+    affected_quantity: int = Field(default=1, gt=0)
+    quarantine_required: bool = False
+    description: str = Field(min_length=3, max_length=1000)
+    root_cause: Optional[str] = None
+
+
+class QualityDefectUpdate(BaseModel):
+    non_conformance_status: Optional[str] = Field(
+        default=None, pattern="^(open|contained|closed)$"
+    )
+    root_cause: Optional[str] = None
+
+
+class QualityDefectResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    inspection_id: str
+    defect_code: str
+    category: str
+    severity: str
+    affected_quantity: int
+    quarantine_required: bool
+    non_conformance_status: str
+    description: str
+    root_cause: Optional[str]
+    created_at: datetime
+
+
 class QualityInspectionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -79,4 +115,5 @@ class QualityInspectionResponse(BaseModel):
     inspected_at: datetime
     notes: Optional[str]
     checklist_items: list[ChecklistItemResponse] = []
+    defects: list[QualityDefectResponse] = []
     created_at: datetime

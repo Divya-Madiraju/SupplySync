@@ -54,6 +54,9 @@ class QualityInspection(Base, TimestampMixin, TenantMixin):
     checklist_items: Mapped[list["InspectionChecklistItem"]] = relationship(
         back_populates="inspection", cascade="all, delete-orphan"
     )
+    defects: Mapped[list["QualityDefect"]] = relationship(
+        back_populates="inspection", cascade="all, delete-orphan"
+    )
 
 
 class InspectionChecklistItem(Base, TenantMixin):
@@ -72,3 +75,24 @@ class InspectionChecklistItem(Base, TenantMixin):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     inspection: Mapped["QualityInspection"] = relationship(back_populates="checklist_items")
+
+
+class QualityDefect(Base, TimestampMixin, TenantMixin):
+    """Non-conformance defect recorded against a QualityInspection."""
+
+    __tablename__ = "quality_defects"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    inspection_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("quality_inspections.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    defect_code: Mapped[str] = mapped_column(String(48), nullable=False)
+    category: Mapped[str] = mapped_column(String(48), nullable=False, default="functional")
+    severity: Mapped[str] = mapped_column(String(24), nullable=False, default="minor")
+    affected_quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    quarantine_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    non_conformance_status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    root_cause: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    inspection: Mapped["QualityInspection"] = relationship(back_populates="defects")
