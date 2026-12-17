@@ -12,11 +12,18 @@ from app.core.database import utc_now
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
-from app.models.returns import ReturnAuthorization, ReturnInspection, ReturnItem
+from app.models.returns import (
+    RepairRefurbishmentOrder,
+    ReturnAuthorization,
+    ReturnInspection,
+    ReturnItem,
+)
 from app.models.shipment import Shipment
 from app.models.supplier import Supplier
 from app.models.warehouse_inventory import InventoryItem, StockMovement, Warehouse
 from app.schemas.returns import (
+    RepairOrderComplete,
+    RepairOrderCreate,
     ReturnAuthorizationCreate,
     ReturnInspectionCreate,
     RmaApproveRequest,
@@ -299,6 +306,56 @@ def issue_rma_replacement(
     return get_rma(db, organization_id=organization_id, rma_id=rma.id)
 
 
+def _restock_warehouse_product(
+    db: Session,
+    *,
+    organization_id: str,
+    warehouse_id: str,
+    product_id: str,
+    lot_number: str | None,
+    quantity: int,
+    movement_type: str,
+    reference_type: str,
+    reference_id: str,
+    actor_id: str,
+    notes: str,
+) -> None:
+    """Increment warehouse inventory on hand and record an immutable StockMovement."""
+    inv = db.execute(
+        select(InventoryItem).where(
+            InventoryItem.organization_id == organization_id,
+            InventoryItem.warehouse_id == warehouse_id,
+            InventoryItem.product_id == product_id,
+        )
+    ).scalar_one_or_none()
+    if inv is None:
+        inv = InventoryItem(
+            organization_id=organization_id,
+            warehouse_id=warehouse_id,
+            product_id=product_id,
+            lot_number=lot_number,
+            quantity_on_hand=0,
+        )
+        db.add(inv)
+        db.flush()
+    inv.quantity_on_hand += quantity
+    db.add(
+        StockMovement(
+            organization_id=organization_id,
+            inventory_item_id=inv.id,
+            warehouse_id=warehouse_id,
+            product_id=product_id,
+            movement_type=movement_type,
+            quantity_delta=quantity,
+            balance_after=inv.quantity_on_hand,
+            reference_type=reference_type,
+            reference_id=reference_id,
+            performed_by_user_id=actor_id,
+            notes=notes,
+        )
+    )
+
+
 def inspect_return(
     db: Session,
     *,
@@ -333,7 +390,6 @@ def inspect_return(
         target_item.disposition = payload.recommended_disposition
     rma.status = "inspected"
 
-    # Restock intact units directly into warehouse InventoryItem + StockMovement
     if (
         payload.recommended_disposition == "restock"
         and payload.restock_quantity > 0
@@ -341,38 +397,18 @@ def inspect_return(
         and target_item
         and target_item.product_id
     ):
-        inv = db.execute(
-            select(InventoryItem).where(
-                InventoryItem.organization_id == organization_id,
-                InventoryItem.warehouse_id == rma.warehouse_id,
-                InventoryItem.product_id == target_item.product_id,
-            )
-        ).scalar_one_or_none()
-        if inv is None:
-            inv = InventoryItem(
-                organization_id=organization_id,
-                warehouse_id=rma.warehouse_id,
-                product_id=target_item.product_id,
-                lot_number=target_item.lot_number,
-                quantity_on_hand=0,
-            )
-            db.add(inv)
-            db.flush()
-        inv.quantity_on_hand += payload.restock_quantity
-        db.add(
-            StockMovement(
-                organization_id=organization_id,
-                inventory_item_id=inv.id,
-                warehouse_id=rma.warehouse_id,
-                product_id=target_item.product_id,
-                movement_type="return_restock",
-                quantity_delta=payload.restock_quantity,
-                balance_after=inv.quantity_on_hand,
-                reference_type="return_authorization",
-                reference_id=rma.id,
-                performed_by_user_id=actor.id,
-                notes=f"Restocked from {rma.rma_number}",
-            )
+        _restock_warehouse_product(
+            db,
+            organization_id=organization_id,
+            warehouse_id=rma.warehouse_id,
+            product_id=target_item.product_id,
+            lot_number=target_item.lot_number,
+            quantity=payload.restock_quantity,
+            movement_type="return_restock",
+            reference_type="return_authorization",
+            reference_id=rma.id,
+            actor_id=actor.id,
+            notes=f"Restocked from {rma.rma_number}",
         )
 
     record_audit_event(
@@ -407,3 +443,174 @@ def list_rma_inspections(
         .scalars()
         .all()
     )
+
+
+def list_repair_orders(
+    db: Session,
+    *,
+    organization_id: str,
+    rma_id: str | None = None,
+    status_filter: str | None = None,
+) -> list[RepairRefurbishmentOrder]:
+    stmt = select(RepairRefurbishmentOrder).where(
+        RepairRefurbishmentOrder.organization_id == organization_id
+    )
+    if rma_id:
+        stmt = stmt.where(RepairRefurbishmentOrder.rma_id == rma_id)
+    if status_filter:
+        stmt = stmt.where(RepairRefurbishmentOrder.status == status_filter)
+    return db.execute(stmt.order_by(RepairRefurbishmentOrder.created_at.desc())).scalars().all()
+
+
+def create_repair_order(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: RepairOrderCreate,
+) -> RepairRefurbishmentOrder:
+    rma = get_rma(db, organization_id=organization_id, rma_id=payload.rma_id)
+    target_item: ReturnItem | None = None
+    if payload.return_item_id:
+        target_item = next((i for i in rma.items if i.id == payload.return_item_id), None)
+        if target_item is None:
+            raise NotFoundError(
+                "Return item not found on RMA", details={"return_item_id": payload.return_item_id}
+            )
+    elif rma.items:
+        target_item = rma.items[0]
+
+    order = RepairRefurbishmentOrder(
+        organization_id=organization_id,
+        rma_id=rma.id,
+        return_item_id=target_item.id if target_item else None,
+        assigned_user_id=actor.id,
+        order_number=f"RPR-{uuid4().hex[:8].upper()}",
+        work_type=payload.work_type,
+        status="queued",
+        quantity=payload.quantity,
+        repair_cost=payload.repair_cost,
+        restock_on_complete=payload.restock_on_complete,
+        notes=payload.notes,
+    )
+    db.add(order)
+    db.flush()
+    if target_item:
+        target_item.disposition = payload.work_type
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.repair_created",
+        entity_type="repair_refurbishment_order",
+        entity_id=order.id,
+    )
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+def _get_repair_order(
+    db: Session, *, organization_id: str, repair_id: str
+) -> RepairRefurbishmentOrder:
+    order = db.execute(
+        select(RepairRefurbishmentOrder).where(
+            RepairRefurbishmentOrder.organization_id == organization_id,
+            RepairRefurbishmentOrder.id == repair_id,
+        )
+    ).scalar_one_or_none()
+    if order is None:
+        raise NotFoundError("Repair order not found", details={"repair_id": repair_id})
+    return order
+
+
+def start_repair_order(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    repair_id: str,
+) -> RepairRefurbishmentOrder:
+    order = _get_repair_order(db, organization_id=organization_id, repair_id=repair_id)
+    if order.status != "queued":
+        raise ValidationDomainError(
+            "Only queued repair orders can be started", details={"status": order.status}
+        )
+    order.status = "in_progress"
+    order.started_at = utc_now()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.repair_started",
+        entity_type="repair_refurbishment_order",
+        entity_id=order.id,
+    )
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+def complete_repair_order(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    repair_id: str,
+    payload: RepairOrderComplete,
+) -> RepairRefurbishmentOrder:
+    order = _get_repair_order(db, organization_id=organization_id, repair_id=repair_id)
+    if order.status not in ("queued", "in_progress"):
+        raise ValidationDomainError(
+            "Repair order is already finalized", details={"status": order.status}
+        )
+    if payload.repair_cost is not None:
+        order.repair_cost = payload.repair_cost
+    if payload.notes:
+        order.notes = f"{order.notes or ''}\n{payload.notes}".strip()
+    order.completed_at = utc_now()
+    order.status = "scrapped" if payload.outcome == "scrap" else "completed"
+
+    rma = get_rma(db, organization_id=organization_id, rma_id=order.rma_id)
+    rma.actual_cost = (rma.actual_cost or Decimal("0.00")) + order.repair_cost
+
+    target_item = (
+        next((i for i in rma.items if i.id == order.return_item_id), None)
+        if order.return_item_id
+        else None
+    )
+    if target_item:
+        target_item.disposition = (
+            "dispose" if payload.outcome == "scrap" else order.work_type
+        )
+        if (
+            payload.outcome in ("repaired", "refurbished")
+            and order.restock_on_complete
+            and rma.warehouse_id
+            and target_item.product_id
+        ):
+            _restock_warehouse_product(
+                db,
+                organization_id=organization_id,
+                warehouse_id=rma.warehouse_id,
+                product_id=target_item.product_id,
+                lot_number=target_item.lot_number,
+                quantity=order.quantity,
+                movement_type="refurbish_restock",
+                reference_type="repair_refurbishment_order",
+                reference_id=order.id,
+                actor_id=actor.id,
+                notes=f"Restocked from repair order {order.order_number}",
+            )
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.repair_completed",
+        entity_type="repair_refurbishment_order",
+        entity_id=order.id,
+    )
+    db.commit()
+    db.refresh(order)
+    return order

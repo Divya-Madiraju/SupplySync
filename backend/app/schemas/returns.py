@@ -118,3 +118,38 @@ class ReturnInspectionResponse(BaseModel):
     restock_quantity: int
     notes: Optional[str]
     inspected_at: datetime
+
+
+class RepairOrderCreate(BaseModel):
+    rma_id: str
+    return_item_id: Optional[str] = None
+    work_type: str = Field(default="repair", pattern="^(repair|refurbish)$")
+    quantity: int = Field(default=1, ge=1)
+    repair_cost: Decimal = Field(default=Decimal("0.00"), ge=0)
+    restock_on_complete: bool = True
+    notes: Optional[str] = None
+
+
+class RepairOrderComplete(BaseModel):
+    outcome: str = Field(default="repaired", pattern="^(repaired|refurbished|scrap)$")
+    repair_cost: Optional[Decimal] = Field(default=None, ge=0)
+    notes: Optional[str] = None
+
+
+class RepairOrderResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    rma_id: str
+    return_item_id: Optional[str]
+    assigned_user_id: Optional[str]
+    order_number: str
+    work_type: str
+    status: str
+    quantity: int
+    repair_cost: Decimal
+    restock_on_complete: bool
+    started_at: Optional[datetime]
+    completed_at: Optional[datetime]
+    notes: Optional[str]
+    created_at: datetime
