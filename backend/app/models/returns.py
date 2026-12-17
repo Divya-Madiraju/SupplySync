@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TenantMixin, TimestampMixin, generate_uuid, utc_now
@@ -48,6 +48,9 @@ class ReturnAuthorization(Base, TimestampMixin, TenantMixin):
         back_populates="rma", cascade="all, delete-orphan"
     )
     inspections: Mapped[list["ReturnInspection"]] = relationship(
+        back_populates="rma", cascade="all, delete-orphan"
+    )
+    repairs: Mapped[list["RepairRefurbishmentOrder"]] = relationship(
         back_populates="rma", cascade="all, delete-orphan"
     )
 
@@ -95,3 +98,34 @@ class ReturnInspection(Base, TenantMixin):
     inspected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     rma: Mapped["ReturnAuthorization"] = relationship(back_populates="inspections")
+
+
+class RepairRefurbishmentOrder(Base, TimestampMixin, TenantMixin):
+    """Work order for repairing or refurbishing returned inventory items."""
+
+    __tablename__ = "repair_refurbishment_orders"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "order_number", name="uq_repair_order_org_num"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    rma_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("return_authorizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    return_item_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("return_items.id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    order_number: Mapped[str] = mapped_column(String(50), nullable=False)
+    work_type: Mapped[str] = mapped_column(String(24), nullable=False, default="repair")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    repair_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    restock_on_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    rma: Mapped["ReturnAuthorization"] = relationship(back_populates="repairs")

@@ -10,6 +10,9 @@ from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.returns import (
+    RepairOrderComplete,
+    RepairOrderCreate,
+    RepairOrderResponse,
     ReturnAuthorizationCreate,
     ReturnAuthorizationResponse,
     ReturnInspectionCreate,
@@ -20,14 +23,18 @@ from app.schemas.returns import (
 )
 from app.services.returns_service import (
     approve_rma,
+    complete_repair_order,
+    create_repair_order,
     create_rma,
     get_rma,
     inspect_return,
     issue_rma_replacement,
+    list_repair_orders,
     list_rma_inspections,
     list_rmas,
     receive_rma,
     reject_rma,
+    start_repair_order,
 )
 
 router = APIRouter(prefix="/returns")
@@ -167,5 +174,67 @@ def post_inspect_rma(
         organization_id=current_user.organization_id,
         actor=current_user,
         rma_id=rma_id,
+        payload=payload,
+    )
+
+
+@router.get("/repairs", response_model=list[RepairOrderResponse])
+def get_repairs(
+    rma_id: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    current_user: User = Depends(require_permissions("returns:read")),
+    db: Session = Depends(get_db),
+) -> list[RepairOrderResponse]:
+    return [
+        RepairOrderResponse.model_validate(o)
+        for o in list_repair_orders(
+            db,
+            organization_id=current_user.organization_id,
+            rma_id=rma_id,
+            status_filter=status_filter,
+        )
+    ]
+
+
+@router.post("/repairs", response_model=RepairOrderResponse, status_code=status.HTTP_201_CREATED)
+def post_repair(
+    payload: RepairOrderCreate,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> RepairOrderResponse:
+    return create_repair_order(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.post("/repairs/{repair_id}/start", response_model=RepairOrderResponse)
+def post_start_repair(
+    repair_id: str,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> RepairOrderResponse:
+    return start_repair_order(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        repair_id=repair_id,
+    )
+
+
+@router.post("/repairs/{repair_id}/complete", response_model=RepairOrderResponse)
+def post_complete_repair(
+    repair_id: str,
+    payload: RepairOrderComplete,
+    current_user: User = Depends(require_permissions("returns:write")),
+    db: Session = Depends(get_db),
+) -> RepairOrderResponse:
+    return complete_repair_order(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        repair_id=repair_id,
         payload=payload,
     )
