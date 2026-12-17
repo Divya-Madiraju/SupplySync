@@ -87,3 +87,35 @@ class PayablesSummaryResponse(BaseModel):
 class PaymentExecuteRequest(BaseModel):
     reference_code: Optional[str] = Field(default=None, max_length=80)
     notes: Optional[str] = None
+
+
+class ReconcileRequest(BaseModel):
+    notes: Optional[str] = None
+
+
+class InvoiceReconciliationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    reconciliation_type: str
+    purchase_invoice_id: Optional[str]
+    purchase_order_id: Optional[str]
+    goods_receipt_id: Optional[str]
+    freight_invoice_id: Optional[str]
+    expected_amount: Decimal
+    invoiced_amount: Decimal
+    variance_amount: Decimal
+    match_status: str
+    reconciled_by_user_id: Optional[str]
+    reconciled_at: datetime
+    notes: Optional[str]
+
+
+class CostVarianceSummaryResponse(BaseModel):
+    total_reconciliations: int
+    matched_count: int
+    variance_count: int
+    total_expected_amount: Decimal
+    total_invoiced_amount: Decimal
+    net_variance_amount: Decimal
