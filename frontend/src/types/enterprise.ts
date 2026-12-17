@@ -564,3 +564,52 @@ export interface ColdChainComplianceReport {
   compliance_rate_percent: string;
   telemetry_disclosure: string;
 }
+
+export interface DistributionZone {
+  id: string;
+  zone_code: string;
+  name: string;
+  region: string;
+  countries_csv: string;
+  target_sla_hours: number;
+  is_active: boolean;
+}
+
+export interface DistributionCenter {
+  id: string;
+  warehouse_id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  region: string;
+  zone_id?: string | null;
+  dc_tier: string;
+  daily_throughput_capacity: number;
+  operating_cost_per_unit: string;
+  total_capacity_units: number;
+  occupied_units: number;
+  utilization_percent: string;
+  status: string;
+}
+
+export interface NetworkTransferPlan {
+  id: string;
+  plan_number: string;
+  source_dc_id: string;
+  destination_dc_id: string;
+  shipment_id?: string | null;
+  quantity: number;
+  estimated_cost: string;
+  status: string;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface NetworkAnalytics {
+  total_zones: number;
+  total_centers: number;
+  active_centers: number;
+  avg_capacity_utilization_percent: string;
+  total_transfers: number;
+  dispatched_transfers: number;
+  total_estimated_transfer_cost: string;
+}

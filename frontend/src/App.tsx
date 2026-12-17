@@ -9,6 +9,7 @@ import { ContractDetailsPage } from "./pages/ContractDetailsPage";
 import { ContractsPage } from "./pages/ContractsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeliveriesPage } from "./pages/DeliveriesPage";
+import { DistributionNetworkPage } from "./pages/DistributionNetworkPage";
 import { DriversPage } from "./pages/DriversPage";
 import { FleetPage } from "./pages/FleetPage";
 import { FreightManagementPage } from "./pages/FreightManagementPage";
@@ -83,6 +84,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/traceability" element={<ProductTraceabilityPage />} />
         <Route path="/recalls" element={<ProductRecallPage />} />
         <Route path="/cold-chain" element={<ColdChainPage />} />
+        <Route path="/network" element={<DistributionNetworkPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
