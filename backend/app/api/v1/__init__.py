@@ -6,9 +6,11 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
 from app.api.v1.organizations import router as organizations_router
 from app.api.v1.products import router as products_router
+from app.api.v1.suppliers import router as suppliers_router
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health_router, tags=["System Health"])
 api_v1_router.include_router(auth_router, tags=["Authentication"])
 api_v1_router.include_router(organizations_router, tags=["Organizations & RBAC"])
 api_v1_router.include_router(products_router, tags=["Product Catalog"])
+api_v1_router.include_router(suppliers_router, tags=["Supplier Management"])
