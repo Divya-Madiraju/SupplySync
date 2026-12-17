@@ -90,40 +90,34 @@ vi.mock("../api/client", async () => {
         return Promise.resolve({ items: [], meta: { page: 1, page_size: 50, total_items: 0, total_pages: 1 } });
       }
       if (path.startsWith("/freight/rates")) {
-        return Promise.resolve({
-          items: [
-            {
-              id: "rate-1",
-              rate_name: "East-Midwest Corridor",
-              origin_region: "US-East",
-              destination_region: "US-Midwest",
-              transport_mode: "road",
-              base_fee: "150.00",
-              rate_per_km: "1.90",
-              fuel_surcharge_pct: "12.50",
-              currency: "USD",
-            },
-          ],
-          meta: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
-        });
+        return Promise.resolve([
+          {
+            id: "rate-1",
+            rate_name: "East-Midwest Corridor",
+            origin_region: "US-East",
+            destination_region: "US-Midwest",
+            transport_mode: "road",
+            base_fee: "150.00",
+            rate_per_km: "1.90",
+            fuel_surcharge_pct: "12.50",
+            currency: "USD",
+          },
+        ]);
       }
       if (path.startsWith("/freight/invoices")) {
-        return Promise.resolve({
-          items: [
-            {
-              id: "inv-1",
-              invoice_number: "FRT-INV-2026-01",
-              invoice_date: "2026-12-15",
-              due_date: "2027-01-14",
-              estimated_amount: "1500.00",
-              billed_amount: "1780.00",
-              variance_amount: "280.00",
-              currency: "USD",
-              audit_status: "disputed",
-            },
-          ],
-          meta: { page: 1, page_size: 15, total_items: 1, total_pages: 1 },
-        });
+        return Promise.resolve([
+          {
+            id: "inv-1",
+            invoice_number: "FRT-INV-2026-01",
+            invoice_date: "2026-12-15",
+            due_date: "2027-01-14",
+            estimated_amount: "1500.00",
+            billed_amount: "1780.00",
+            variance_amount: "280.00",
+            currency: "USD",
+            audit_status: "disputed",
+          },
+        ]);
       }
       if (path.startsWith("/freight/audit-report")) {
         return Promise.resolve({

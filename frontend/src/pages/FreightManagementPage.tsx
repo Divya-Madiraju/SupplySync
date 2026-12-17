@@ -5,7 +5,6 @@ import { KpiCard } from "../components/ui/KpiCard";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../contexts/AuthContext";
-import type { PaginatedResponse, PaginationMeta } from "../types/api";
 import type { FreightInvoice, FreightRate } from "../types/logistics";
 
 interface FreightAuditReport {
@@ -44,8 +43,6 @@ export const FreightManagementPage: React.FC = () => {
   const [rates, setRates] = useState<FreightRate[]>([]);
   const [invoices, setInvoices] = useState<FreightInvoice[]>([]);
   const [auditReport, setAuditReport] = useState<FreightAuditReport | null>(null);
-  const [invMeta, setInvMeta] = useState<PaginationMeta | undefined>();
-  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,18 +64,17 @@ export const FreightManagementPage: React.FC = () => {
     fuel_surcharge_pct: "12.5",
   });
 
-  const loadData = async (targetPage = page) => {
+  const loadData = async () => {
     setLoading(true);
     setError(null);
     try {
       const [rateRes, invRes, reportRes] = await Promise.all([
-        apiRequest<PaginatedResponse<FreightRate>>("/freight/rates?page=1&page_size=25"),
-        apiRequest<PaginatedResponse<FreightInvoice>>(`/freight/invoices?page=${targetPage}&page_size=15`),
+        apiRequest<FreightRate[]>("/freight/rates"),
+        apiRequest<FreightInvoice[]>("/freight/invoices"),
         apiRequest<FreightAuditReport>("/freight/audit-report"),
       ]);
-      setRates(rateRes.items);
-      setInvoices(invRes.items);
-      setInvMeta(invRes.meta);
+      setRates(rateRes);
+      setInvoices(invRes);
       setAuditReport(reportRes);
     } catch (err) {
       setError((err as Error).message);
@@ -88,8 +84,8 @@ export const FreightManagementPage: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadData(page);
-  }, [page]);
+    void loadData();
+  }, []);
 
   const handleEstimate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,7 +123,7 @@ export const FreightManagementPage: React.FC = () => {
         }),
       });
       setRateForm((p) => ({ ...p, rate_name: "" }));
-      await loadData(page);
+      await loadData();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -140,7 +136,7 @@ export const FreightManagementPage: React.FC = () => {
         method: "POST",
         body: JSON.stringify({ payment_reference: `ACH-${Date.now().toString().slice(-6)}` }),
       });
-      await loadData(page);
+      await loadData();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -241,8 +237,6 @@ export const FreightManagementPage: React.FC = () => {
             rowKey={(inv) => inv.id}
             loading={loading}
             emptyMessage="No freight invoices logged yet."
-            meta={invMeta}
-            onPageChange={setPage}
           />
 
           <div className="rounded-md border border-slate-200 bg-white p-4">

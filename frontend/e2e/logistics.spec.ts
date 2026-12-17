@@ -61,29 +61,26 @@ test.describe("SupplySync Logistics UI Workflows", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ items: [], meta: { page: 1, page_size: 25, total_items: 0, total_pages: 1 } }),
+        body: JSON.stringify([]),
       });
     });
     await page.route("**/api/v1/freight/invoices**", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          items: [
-            {
-              id: "inv-e2e-1",
-              invoice_number: "FRT-E2E-900",
-              invoice_date: "2026-12-17",
-              due_date: "2027-01-16",
-              estimated_amount: "1200.00",
-              billed_amount: "1200.00",
-              variance_amount: "0.00",
-              currency: "USD",
-              audit_status: "approved",
-            },
-          ],
-          meta: { page: 1, page_size: 15, total_items: 1, total_pages: 1 },
-        }),
+        body: JSON.stringify([
+          {
+            id: "inv-e2e-1",
+            invoice_number: "FRT-E2E-900",
+            invoice_date: "2026-12-17",
+            due_date: "2027-01-16",
+            estimated_amount: "1200.00",
+            billed_amount: "1200.00",
+            variance_amount: "0.00",
+            currency: "USD",
+            audit_status: "approved",
+          },
+        ]),
       });
     });
     await page.route("**/api/v1/freight/audit-report**", async (route) => {
