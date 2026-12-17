@@ -10,6 +10,7 @@ from app.models.auth import (
     role_permissions,
     user_roles,
 )
+from app.models.fleet import FuelRecord, Vehicle, VehicleMaintenanceRecord, VehicleType
 from app.models.procurement import (
     GoodsReceipt,
     GoodsReceiptItem,
@@ -84,4 +85,8 @@ __all__ = [
     "ShipmentException",
     "Transporter",
     "TransportContract",
+    "VehicleType",
+    "Vehicle",
+    "VehicleMaintenanceRecord",
+    "FuelRecord",
 ]
