@@ -77,6 +77,7 @@ from app.models.supplier import (
     SupplierContract,
     SupplierPerformanceRecord,
 )
+from app.models.trade import CustomsMilestone, TradeShipmentRecord
 from app.models.transportation import TransportContract, Transporter
 from app.models.warehouse_inventory import (
     InventoryItem,
@@ -123,6 +124,8 @@ __all__ = [
     "ReturnInspection",
     "RepairRefurbishmentOrder",
     "DisposalRecord",
+    "TradeShipmentRecord",
+    "CustomsMilestone",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",

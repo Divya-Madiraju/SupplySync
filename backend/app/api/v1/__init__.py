@@ -19,6 +19,7 @@ from app.api.v1.returns import router as returns_router
 from app.api.v1.routes import router as routes_router
 from app.api.v1.shipments import router as shipments_router
 from app.api.v1.suppliers import router as suppliers_router
+from app.api.v1.trade import router as trade_router
 from app.api.v1.transportation import router as transportation_router
 from app.api.v1.warehouses import router as warehouses_router
 
@@ -42,3 +43,4 @@ api_v1_router.include_router(contracts_router, tags=["Contract Lifecycle Managem
 api_v1_router.include_router(quality_router, tags=["Quality Control Management"])
 api_v1_router.include_router(compliance_router, tags=["Supply Chain Compliance"])
 api_v1_router.include_router(returns_router, tags=["Reverse Logistics & Returns"])
+api_v1_router.include_router(trade_router, tags=["Import & Export Trade"])
