@@ -13,10 +13,16 @@ from app.core.pagination import PaginationMeta, PaginationParams, paginate_selec
 from app.models.auth import User
 from app.models.procurement import GoodsReceipt, PurchaseOrder
 from app.models.product import Product
-from app.models.quality import InspectionChecklistItem, QualityInspection
+from app.models.quality import InspectionChecklistItem, QualityDefect, QualityInspection
 from app.models.supplier import Supplier
 from app.models.warehouse_inventory import Warehouse
-from app.schemas.quality import ChecklistItemCreate, QualityInspectionCreate, QualityInspectionUpdate
+from app.schemas.quality import (
+    ChecklistItemCreate,
+    QualityDefectCreate,
+    QualityDefectUpdate,
+    QualityInspectionCreate,
+    QualityInspectionUpdate,
+)
 from app.services.auth_service import record_audit_event
 
 
@@ -56,7 +62,10 @@ def list_inspections(
     stmt = (
         select(QualityInspection)
         .where(QualityInspection.organization_id == organization_id)
-        .options(selectinload(QualityInspection.checklist_items))
+        .options(
+            selectinload(QualityInspection.checklist_items),
+            selectinload(QualityInspection.defects),
+        )
     )
     if search:
         term = f"%{search.strip()}%"
@@ -87,7 +96,10 @@ def get_inspection(
                 QualityInspection.id == inspection_id,
                 QualityInspection.organization_id == organization_id,
             )
-            .options(selectinload(QualityInspection.checklist_items))
+            .options(
+                selectinload(QualityInspection.checklist_items),
+                selectinload(QualityInspection.defects),
+            )
         )
         .scalar_one_or_none()
     )
@@ -277,3 +289,85 @@ def add_checklist_item(
     db.commit()
     db.refresh(item)
     return item
+
+
+def record_quality_defect(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    inspection_id: str,
+    payload: QualityDefectCreate,
+) -> QualityDefect:
+    insp = get_inspection(db, organization_id=organization_id, inspection_id=inspection_id)
+    defect = QualityDefect(
+        organization_id=organization_id,
+        inspection_id=insp.id,
+        defect_code=payload.defect_code.strip().upper(),
+        category=payload.category,
+        severity=payload.severity,
+        affected_quantity=payload.affected_quantity,
+        quarantine_required=payload.quarantine_required,
+        non_conformance_status="open",
+        description=payload.description.strip(),
+        root_cause=payload.root_cause,
+    )
+    db.add(defect)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="quality.defect_recorded",
+        entity_type="quality_defect",
+        entity_id=defect.id,
+    )
+    db.commit()
+    db.refresh(defect)
+    return defect
+
+
+def list_defects(
+    db: Session,
+    *,
+    organization_id: str,
+    severity: str | None = None,
+    status_filter: str | None = None,
+) -> list[QualityDefect]:
+    stmt = select(QualityDefect).where(QualityDefect.organization_id == organization_id)
+    if severity:
+        stmt = stmt.where(QualityDefect.severity == severity)
+    if status_filter:
+        stmt = stmt.where(QualityDefect.non_conformance_status == status_filter)
+    return db.execute(stmt.order_by(QualityDefect.created_at.desc())).scalars().all()
+
+
+def update_defect(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    defect_id: str,
+    payload: QualityDefectUpdate,
+) -> QualityDefect:
+    defect = db.execute(
+        select(QualityDefect).where(
+            QualityDefect.id == defect_id,
+            QualityDefect.organization_id == organization_id,
+        )
+    ).scalar_one_or_none()
+    if defect is None:
+        raise NotFoundError("Quality defect not found", details={"defect_id": defect_id})
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(defect, field, value)
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="quality.defect_updated",
+        entity_type="quality_defect",
+        entity_id=defect.id,
+    )
+    db.commit()
+    db.refresh(defect)
+    return defect
