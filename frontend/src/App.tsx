@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AdminPage } from "./pages/AdminPage";
+import { ContractDetailsPage } from "./pages/ContractDetailsPage";
+import { ContractsPage } from "./pages/ContractsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeliveriesPage } from "./pages/DeliveriesPage";
 import { DriversPage } from "./pages/DriversPage";
@@ -53,6 +55,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/routes" element={<RoutePlanningPage />} />
         <Route path="/deliveries" element={<DeliveriesPage />} />
         <Route path="/freight" element={<FreightManagementPage />} />
+        <Route path="/contracts" element={<ContractsPage />} />
+        <Route path="/contracts/:contractId" element={<ContractDetailsPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

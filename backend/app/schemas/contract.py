@@ -189,6 +189,24 @@ class ContractPerformanceSummary(BaseModel):
     risk_level: str
 
 
+class ContractExpiryAlert(BaseModel):
+    contract_id: str
+    contract_number: str
+    title: str
+    supplier_id: str
+    end_date: date
+    days_remaining: int
+    auto_renew: bool
+    status: str
+
+
+class ContractRenewRequest(BaseModel):
+    new_contract_number: Optional[str] = Field(default=None, min_length=2, max_length=64)
+    new_end_date: date
+    new_contract_value: Optional[Decimal] = Field(default=None, ge=0)
+    renewal_notes: Optional[str] = Field(default=None, max_length=500)
+
+
 class ContractDetailResponse(ContractResponse):
     versions: list[ContractVersionResponse] = []
     documents: list[ContractDocumentResponse] = []

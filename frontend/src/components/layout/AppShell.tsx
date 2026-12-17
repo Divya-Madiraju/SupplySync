@@ -5,6 +5,7 @@ import {
   Building2,
   ClipboardList,
   DollarSign,
+  FileText,
   LayoutDashboard,
   LogOut,
   MapPinned,
@@ -35,6 +36,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: "Supply & Procurement",
     items: [
       { to: "/suppliers", label: "Suppliers", icon: Users, permission: "suppliers:read" },
+      { to: "/contracts", label: "Contracts", icon: FileText, permission: "contracts:read" },
       { to: "/procurement", label: "Procurement", icon: ClipboardList, permission: "procurement:read" },
       { to: "/products", label: "Product Catalog", icon: Package, permission: "products:read" },
     ],
