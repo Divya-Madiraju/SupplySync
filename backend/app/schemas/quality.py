@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
@@ -141,3 +141,42 @@ class QualityAuditReport(BaseModel):
     open_defects: int
     critical_defects: int
     defects_by_category: dict[str, int]
+
+
+class CorrectiveActionCreate(BaseModel):
+    capa_number: Optional[str] = Field(default=None, max_length=50)
+    inspection_id: Optional[str] = None
+    defect_id: Optional[str] = None
+    supplier_id: Optional[str] = None
+    title: str = Field(min_length=3, max_length=180)
+    priority: str = Field(default="high", pattern="^(low|medium|high|critical)$")
+    root_cause_analysis: Optional[str] = None
+    action_plan: str = Field(min_length=5, max_length=2000)
+    due_date: Optional[date] = None
+
+
+class CorrectiveActionUpdate(BaseModel):
+    status: Optional[str] = Field(
+        default=None, pattern="^(open|in_progress|verification_pending|closed)$"
+    )
+    root_cause_analysis: Optional[str] = None
+    action_plan: Optional[str] = None
+
+
+class CorrectiveActionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    capa_number: str
+    inspection_id: Optional[str]
+    defect_id: Optional[str]
+    supplier_id: Optional[str]
+    title: str
+    priority: str
+    root_cause_analysis: Optional[str]
+    action_plan: str
+    due_date: Optional[date]
+    status: str
+    verified_at: Optional[datetime]
+    created_at: datetime

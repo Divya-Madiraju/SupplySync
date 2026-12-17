@@ -97,3 +97,68 @@ export interface ContractPerformanceSummary {
   compliance_rate_pct: number;
   risk_level: string;
 }
+
+export interface ChecklistItem {
+  id: string;
+  inspection_id: string;
+  criterion_name: string;
+  expected_spec?: string | null;
+  observed_value?: string | null;
+  passed: boolean;
+}
+
+export interface QualityDefect {
+  id: string;
+  inspection_id: string;
+  defect_code: string;
+  category: string;
+  severity: string;
+  affected_quantity: number;
+  quarantine_required: boolean;
+  non_conformance_status: string;
+  description: string;
+  root_cause?: string | null;
+}
+
+export interface QualityInspection {
+  id: string;
+  inspection_number: string;
+  inspection_type: string;
+  supplier_id?: string | null;
+  product_id?: string | null;
+  lot_number?: string | null;
+  inspected_quantity: number;
+  accepted_quantity: number;
+  rejected_quantity: number;
+  quality_score: string;
+  disposition: string;
+  inspected_at: string;
+  checklist_items: ChecklistItem[];
+  defects: QualityDefect[];
+}
+
+export interface QualityAuditReport {
+  total_inspections: number;
+  accepted_inspections: number;
+  partially_accepted_inspections: number;
+  rejected_inspections: number;
+  overall_acceptance_rate_pct: string;
+  total_defects: number;
+  open_defects: number;
+  critical_defects: number;
+  defects_by_category: Record<string, number>;
+}
+
+export interface CorrectiveAction {
+  id: string;
+  capa_number: string;
+  inspection_id?: string | null;
+  defect_id?: string | null;
+  supplier_id?: string | null;
+  title: string;
+  priority: string;
+  action_plan: string;
+  due_date?: string | null;
+  status: string;
+  verified_at?: string | null;
+}

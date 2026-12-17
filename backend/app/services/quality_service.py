@@ -8,16 +8,24 @@ from uuid import uuid4
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.database import utc_now
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.procurement import GoodsReceipt, PurchaseOrder
 from app.models.product import Product
-from app.models.quality import InspectionChecklistItem, QualityDefect, QualityInspection
+from app.models.quality import (
+    CorrectiveActionRequest,
+    InspectionChecklistItem,
+    QualityDefect,
+    QualityInspection,
+)
 from app.models.supplier import Supplier, SupplierPerformanceRecord
 from app.models.warehouse_inventory import Warehouse
 from app.schemas.quality import (
     ChecklistItemCreate,
+    CorrectiveActionCreate,
+    CorrectiveActionUpdate,
     QualityAuditReport,
     QualityDefectCreate,
     QualityDefectUpdate,
@@ -513,3 +521,104 @@ def get_quality_audit_report(
         critical_defects=sum(1 for d in defects if d.severity == "critical"),
         defects_by_category=by_cat,
     )
+
+
+def list_capa(
+    db: Session,
+    *,
+    organization_id: str,
+    status_filter: str | None = None,
+) -> list[CorrectiveActionRequest]:
+    stmt = select(CorrectiveActionRequest).where(
+        CorrectiveActionRequest.organization_id == organization_id
+    )
+    if status_filter:
+        stmt = stmt.where(CorrectiveActionRequest.status == status_filter)
+    return db.execute(stmt.order_by(CorrectiveActionRequest.created_at.desc())).scalars().all()
+
+
+def create_capa(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: CorrectiveActionCreate,
+) -> CorrectiveActionRequest:
+    capa_num = (
+        payload.capa_number.strip().upper()
+        if payload.capa_number
+        else f"CAPA-{uuid4().hex[:8].upper()}"
+    )
+    if payload.inspection_id:
+        get_inspection(db, organization_id=organization_id, inspection_id=payload.inspection_id)
+    if payload.supplier_id:
+        sup = db.execute(
+            select(Supplier.id).where(
+                Supplier.id == payload.supplier_id,
+                Supplier.organization_id == organization_id,
+            )
+        ).scalar_one_or_none()
+        if sup is None:
+            raise NotFoundError("Supplier not found", details={"supplier_id": payload.supplier_id})
+
+    capa = CorrectiveActionRequest(
+        organization_id=organization_id,
+        capa_number=capa_num,
+        inspection_id=payload.inspection_id,
+        defect_id=payload.defect_id,
+        supplier_id=payload.supplier_id,
+        title=payload.title.strip(),
+        priority=payload.priority,
+        root_cause_analysis=payload.root_cause_analysis,
+        action_plan=payload.action_plan.strip(),
+        due_date=payload.due_date,
+        status="open",
+    )
+    db.add(capa)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="quality.capa_created",
+        entity_type="corrective_action_request",
+        entity_id=capa.id,
+    )
+    db.commit()
+    db.refresh(capa)
+    return capa
+
+
+def update_capa(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    capa_id: str,
+    payload: CorrectiveActionUpdate,
+) -> CorrectiveActionRequest:
+    capa = db.execute(
+        select(CorrectiveActionRequest).where(
+            CorrectiveActionRequest.id == capa_id,
+            CorrectiveActionRequest.organization_id == organization_id,
+        )
+    ).scalar_one_or_none()
+    if capa is None:
+        raise NotFoundError("CAPA record not found", details={"capa_id": capa_id})
+
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(capa, field, value)
+    if payload.status == "closed" and capa.verified_at is None:
+        capa.verified_at = utc_now()
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="quality.capa_updated",
+        entity_type="corrective_action_request",
+        entity_id=capa.id,
+    )
+    db.commit()
+    db.refresh(capa)
+    return capa

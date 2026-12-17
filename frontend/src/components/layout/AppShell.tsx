@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import {
   Boxes,
   Building2,
+  CheckCircle2,
   ClipboardList,
   DollarSign,
   FileText,
@@ -46,6 +47,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     items: [
       { to: "/warehouses", label: "Warehouses (WMS)", icon: Warehouse, permission: "warehouses:read" },
       { to: "/inventory", label: "Inventory Control", icon: Boxes, permission: "inventory:read" },
+      { to: "/quality", label: "Quality Control", icon: CheckCircle2, permission: "quality:read" },
     ],
   },
   {
