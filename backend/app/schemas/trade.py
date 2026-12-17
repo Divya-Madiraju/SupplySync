@@ -83,3 +83,28 @@ class TradeShipmentResponse(BaseModel):
     notes: Optional[str]
     milestones: list[CustomsMilestoneResponse] = []
     created_at: datetime
+
+
+class InternationalSupplierSummary(BaseModel):
+    supplier_id: str
+    code: str
+    name: str
+    country: str
+    currency: str
+    trade_count: int
+    total_declared_value: Decimal
+
+
+class TradeAnalyticsResponse(BaseModel):
+    total_shipments: int
+    import_count: int
+    export_count: int
+    cleared_count: int
+    inspection_hold_count: int
+    pending_count: int
+    total_declared_value: Decimal
+    total_estimated_duty: Decimal
+    total_other_charges: Decimal
+    total_landed_charges: Decimal
+    clearance_source_note: str
+    corridors: dict[str, int]

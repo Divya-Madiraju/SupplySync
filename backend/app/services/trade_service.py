@@ -15,7 +15,13 @@ from app.models.procurement import PurchaseOrder
 from app.models.shipment import Shipment
 from app.models.supplier import Supplier
 from app.models.trade import CustomsMilestone, TradeShipmentRecord
-from app.schemas.trade import CustomsMilestoneCreate, TradeShipmentCreate, TradeStatusUpdate
+from app.schemas.trade import (
+    CustomsMilestoneCreate,
+    InternationalSupplierSummary,
+    TradeAnalyticsResponse,
+    TradeShipmentCreate,
+    TradeStatusUpdate,
+)
 from app.services.auth_service import record_audit_event
 
 
@@ -235,3 +241,89 @@ def update_customs_status(
     )
     db.commit()
     return get_trade_shipment(db, organization_id=organization_id, trade_id=rec.id)
+
+
+def list_international_suppliers(
+    db: Session,
+    *,
+    organization_id: str,
+    home_country: str = "United States",
+) -> list[InternationalSupplierSummary]:
+    suppliers = (
+        db.execute(select(Supplier).where(Supplier.organization_id == organization_id))
+        .scalars()
+        .all()
+    )
+    trades = (
+        db.execute(
+            select(TradeShipmentRecord).where(
+                TradeShipmentRecord.organization_id == organization_id
+            )
+        )
+        .scalars()
+        .all()
+    )
+    stats: dict[str, tuple[int, Decimal]] = {}
+    for t in trades:
+        if t.supplier_id:
+            cnt, val = stats.get(t.supplier_id, (0, Decimal("0.00")))
+            stats[t.supplier_id] = (cnt + 1, val + t.declared_value)
+
+    summaries: list[InternationalSupplierSummary] = []
+    for s in suppliers:
+        cnt, val = stats.get(s.id, (0, Decimal("0.00")))
+        if s.country.strip().lower() != home_country.strip().lower() or cnt > 0:
+            summaries.append(
+                InternationalSupplierSummary(
+                    supplier_id=s.id,
+                    code=s.code,
+                    name=s.name,
+                    country=s.country,
+                    currency=s.currency,
+                    trade_count=cnt,
+                    total_declared_value=val,
+                )
+            )
+    return summaries
+
+
+def get_trade_analytics(db: Session, *, organization_id: str) -> TradeAnalyticsResponse:
+    rows = (
+        db.execute(
+            select(TradeShipmentRecord).where(
+                TradeShipmentRecord.organization_id == organization_id
+            )
+        )
+        .scalars()
+        .all()
+    )
+    corridors: dict[str, int] = {}
+    total_declared = Decimal("0.00")
+    total_duty = Decimal("0.00")
+    total_other = Decimal("0.00")
+
+    for r in rows:
+        key = f"{r.origin_country}->{r.destination_country}"
+        corridors[key] = corridors.get(key, 0) + 1
+        total_declared += r.declared_value
+        total_duty += r.estimated_duty_amount
+        total_other += r.other_charges_amount
+
+    cleared = sum(1 for r in rows if r.customs_status in ("cleared", "released"))
+    held = sum(1 for r in rows if r.customs_status == "inspection_hold")
+    pending = len(rows) - cleared - held
+
+    return TradeAnalyticsResponse(
+        total_shipments=len(rows),
+        import_count=sum(1 for r in rows if r.direction == "import"),
+        export_count=sum(1 for r in rows if r.direction == "export"),
+        cleared_count=cleared,
+        inspection_hold_count=held,
+        pending_count=pending,
+        total_declared_value=total_declared,
+        total_estimated_duty=total_duty,
+        total_other_charges=total_other,
+        total_landed_charges=total_duty + total_other,
+        clearance_source_note="Internal customs tracking records (no direct government customs authority API connection)",
+        corridors=corridors,
+    )
