@@ -90,3 +90,51 @@ class TransportationExpenseResponse(BaseModel):
     distance_km: Optional[Decimal]
     notes: Optional[str]
     created_at: datetime
+
+
+class FreightInvoiceCreate(BaseModel):
+    invoice_number: str = Field(min_length=2, max_length=64)
+    transporter_id: Optional[str] = None
+    shipment_id: Optional[str] = None
+    invoice_date: date
+    due_date: date
+    estimated_amount: Decimal = Field(ge=0)
+    billed_amount: Decimal = Field(gt=0)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    notes: Optional[str] = None
+
+
+class FreightInvoicePaymentRequest(BaseModel):
+    payment_reference: str = Field(min_length=2, max_length=80)
+
+
+class FreightInvoiceResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    invoice_number: str
+    transporter_id: Optional[str]
+    shipment_id: Optional[str]
+    invoice_date: date
+    due_date: date
+    estimated_amount: Decimal
+    billed_amount: Decimal
+    variance_amount: Decimal
+    currency: str
+    audit_status: str
+    payment_reference: Optional[str]
+    paid_at: Optional[datetime]
+    notes: Optional[str]
+    created_at: datetime
+
+
+class FreightAuditReport(BaseModel):
+    total_invoices: int
+    approved_count: int
+    disputed_count: int
+    paid_count: int
+    total_estimated_amount: Decimal
+    total_billed_amount: Decimal
+    total_variance_amount: Decimal
+    total_expenses_amount: Decimal
