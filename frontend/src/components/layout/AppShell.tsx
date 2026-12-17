@@ -78,6 +78,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { to: "/reverse-logistics", label: "Reverse Logistics", icon: RefreshCw, permission: "returns:read" },
       { to: "/import-export", label: "Import / Export", icon: Globe, permission: "trade:read" },
       { to: "/trade-documents", label: "Trade Documents", icon: FileText, permission: "trade:read" },
+      { to: "/network", label: "Distribution Network", icon: Building2, permission: "network:read" },
     ],
   },
   {

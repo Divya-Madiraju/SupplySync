@@ -43,6 +43,11 @@ from app.models.fleet import (
     VehicleType,
 )
 from app.models.freight import FreightInvoice, FreightRate, TransportationExpense
+from app.models.network import (
+    DistributionCenterProfile,
+    DistributionZone,
+    NetworkTransferPlan,
+)
 from app.models.procurement import (
     GoodsReceipt,
     GoodsReceiptItem,
@@ -159,6 +164,9 @@ __all__ = [
     "ColdChainProfile",
     "TemperatureReading",
     "TemperatureExcursionAlert",
+    "DistributionZone",
+    "DistributionCenterProfile",
+    "NetworkTransferPlan",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",
