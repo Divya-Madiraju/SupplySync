@@ -133,7 +133,65 @@ class ContractRejectRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
+class ContractSLACreate(BaseModel):
+    metric_name: str = Field(min_length=2, max_length=80)
+    metric_type: str = Field(
+        default="on_time_delivery",
+        pattern="^(on_time_delivery|defect_rate|lead_time_days|fill_rate|response_hours)$",
+    )
+    target_value: Decimal = Field(ge=0)
+    comparator: str = Field(default="gte", pattern="^(gte|lte)$")
+    unit: str = Field(default="pct", max_length=24)
+    penalty_clause: Optional[str] = Field(default=None, max_length=240)
+
+
+class ContractSLAResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    contract_id: str
+    metric_name: str
+    metric_type: str
+    target_value: Decimal
+    comparator: str
+    unit: str
+    penalty_clause: Optional[str]
+    created_at: datetime
+
+
+class ContractSLAMetricCreate(BaseModel):
+    sla_id: str
+    measurement_period: str = Field(min_length=2, max_length=32)
+    observed_value: Decimal = Field(ge=0)
+    notes: Optional[str] = None
+
+
+class ContractSLAMetricResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    contract_id: str
+    sla_id: str
+    measurement_period: str
+    observed_value: Decimal
+    is_breach: bool
+    notes: Optional[str]
+    recorded_at: datetime
+
+
+class ContractPerformanceSummary(BaseModel):
+    contract_id: str
+    contract_number: str
+    total_slas: int
+    total_measurements: int
+    breach_count: int
+    compliance_rate_pct: float
+    risk_level: str
+
+
 class ContractDetailResponse(ContractResponse):
     versions: list[ContractVersionResponse] = []
     documents: list[ContractDocumentResponse] = []
     audit_events: list[ContractAuditEventResponse] = []
+    slas: list[ContractSLAResponse] = []
+    sla_metrics: list[ContractSLAMetricResponse] = []

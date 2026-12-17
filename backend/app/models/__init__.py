@@ -10,7 +10,13 @@ from app.models.auth import (
     role_permissions,
     user_roles,
 )
-from app.models.contract import ContractAuditEvent, ContractDocument, ContractVersion
+from app.models.contract import (
+    ContractAuditEvent,
+    ContractDocument,
+    ContractSLA,
+    ContractSLAMetric,
+    ContractVersion,
+)
 from app.models.delivery import Delivery, DeliveryAssignment, DeliveryException, ProofOfDelivery
 from app.models.fleet import (
     Driver,
@@ -77,6 +83,8 @@ __all__ = [
     "ContractVersion",
     "ContractDocument",
     "ContractAuditEvent",
+    "ContractSLA",
+    "ContractSLAMetric",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",
