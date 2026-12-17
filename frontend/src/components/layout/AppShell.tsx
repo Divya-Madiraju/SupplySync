@@ -13,6 +13,8 @@ import {
   Navigation,
   Package,
   PackageCheck,
+  RefreshCw,
+  RotateCcw,
   Scale,
   ShieldCheck,
   Truck,
@@ -63,6 +65,8 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { to: "/routes", label: "Route Planning", icon: MapPinned, permission: "fleet:read" },
       { to: "/deliveries", label: "Deliveries & POD", icon: PackageCheck, permission: "deliveries:read" },
       { to: "/freight", label: "Freight & Audit", icon: DollarSign, permission: "freight:read" },
+      { to: "/returns", label: "Returns (RMA)", icon: RotateCcw, permission: "returns:read" },
+      { to: "/reverse-logistics", label: "Reverse Logistics", icon: RefreshCw, permission: "returns:read" },
     ],
   },
   {

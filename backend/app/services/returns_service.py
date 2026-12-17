@@ -13,6 +13,7 @@ from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainEr
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.returns import (
+    DisposalRecord,
     RepairRefurbishmentOrder,
     ReturnAuthorization,
     ReturnInspection,
@@ -22,10 +23,12 @@ from app.models.shipment import Shipment
 from app.models.supplier import Supplier
 from app.models.warehouse_inventory import InventoryItem, StockMovement, Warehouse
 from app.schemas.returns import (
+    DisposalRecordCreate,
     RepairOrderComplete,
     RepairOrderCreate,
     ReturnAuthorizationCreate,
     ReturnInspectionCreate,
+    ReverseLogisticsAnalyticsResponse,
     RmaApproveRequest,
     RmaReplacementRequest,
 )
@@ -614,3 +617,162 @@ def complete_repair_order(
     db.commit()
     db.refresh(order)
     return order
+
+
+def list_disposals(
+    db: Session,
+    *,
+    organization_id: str,
+    rma_id: str | None = None,
+) -> list[DisposalRecord]:
+    stmt = select(DisposalRecord).where(DisposalRecord.organization_id == organization_id)
+    if rma_id:
+        stmt = stmt.where(DisposalRecord.rma_id == rma_id)
+    return db.execute(stmt.order_by(DisposalRecord.created_at.desc())).scalars().all()
+
+
+def create_disposal_record(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: DisposalRecordCreate,
+) -> DisposalRecord:
+    rma = get_rma(db, organization_id=organization_id, rma_id=payload.rma_id)
+    target_item: ReturnItem | None = None
+    if payload.return_item_id:
+        target_item = next((i for i in rma.items if i.id == payload.return_item_id), None)
+        if target_item is None:
+            raise NotFoundError(
+                "Return item not found on RMA", details={"return_item_id": payload.return_item_id}
+            )
+    elif rma.items:
+        target_item = rma.items[0]
+
+    rec = DisposalRecord(
+        organization_id=organization_id,
+        rma_id=rma.id,
+        return_item_id=target_item.id if target_item else None,
+        approved_by_user_id=actor.id,
+        disposal_number=f"DSP-{uuid4().hex[:8].upper()}",
+        disposal_method=payload.disposal_method,
+        quantity=payload.quantity,
+        disposal_cost=payload.disposal_cost,
+        salvage_value=payload.salvage_value,
+        status="pending",
+        notes=payload.notes,
+    )
+    db.add(rec)
+    db.flush()
+
+    if target_item:
+        target_item.disposition = "dispose"
+    net_delta = payload.disposal_cost - payload.salvage_value
+    updated_actual = (rma.actual_cost or Decimal("0.00")) + net_delta
+    rma.actual_cost = updated_actual if updated_actual >= Decimal("0.00") else Decimal("0.00")
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.disposal_created",
+        entity_type="disposal_record",
+        entity_id=rec.id,
+    )
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+def complete_disposal_record(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    disposal_id: str,
+) -> DisposalRecord:
+    rec = db.execute(
+        select(DisposalRecord).where(
+            DisposalRecord.organization_id == organization_id,
+            DisposalRecord.id == disposal_id,
+        )
+    ).scalar_one_or_none()
+    if rec is None:
+        raise NotFoundError("Disposal record not found", details={"disposal_id": disposal_id})
+    if rec.status == "completed":
+        raise ValidationDomainError("Disposal record already completed", details={"status": rec.status})
+    rec.status = "completed"
+    rec.disposed_at = utc_now()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="returns.disposal_completed",
+        entity_type="disposal_record",
+        entity_id=rec.id,
+    )
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+def get_reverse_logistics_analytics(
+    db: Session, *, organization_id: str
+) -> ReverseLogisticsAnalyticsResponse:
+    rmas = (
+        db.execute(
+            select(ReturnAuthorization)
+            .where(ReturnAuthorization.organization_id == organization_id)
+            .options(selectinload(ReturnAuthorization.items))
+        )
+        .scalars()
+        .all()
+    )
+    repairs = (
+        db.execute(
+            select(RepairRefurbishmentOrder).where(
+                RepairRefurbishmentOrder.organization_id == organization_id
+            )
+        )
+        .scalars()
+        .all()
+    )
+    disposals = (
+        db.execute(
+            select(DisposalRecord).where(DisposalRecord.organization_id == organization_id)
+        )
+        .scalars()
+        .all()
+    )
+
+    reason_counts: dict[str, int] = {}
+    disposition_counts: dict[str, int] = {}
+    for rma in rmas:
+        reason_counts[rma.reason_code] = reason_counts.get(rma.reason_code, 0) + 1
+        for item in rma.items:
+            disposition_counts[item.disposition] = disposition_counts.get(item.disposition, 0) + item.quantity_returned
+
+    total_est = sum((r.estimated_cost for r in rmas), Decimal("0.00"))
+    total_act = sum((r.actual_cost for r in rmas), Decimal("0.00"))
+    total_rep = sum((o.repair_cost for o in repairs), Decimal("0.00"))
+    total_disp = sum((d.disposal_cost for d in disposals), Decimal("0.00"))
+    total_salv = sum((d.salvage_value for d in disposals), Decimal("0.00"))
+
+    completed_count = sum(1 for r in rmas if r.status == "completed")
+    rejected_count = sum(1 for r in rmas if r.status == "rejected")
+    open_count = len(rmas) - completed_count - rejected_count
+
+    return ReverseLogisticsAnalyticsResponse(
+        total_rmas=len(rmas),
+        open_rmas=open_count,
+        completed_rmas=completed_count,
+        rejected_rmas=rejected_count,
+        total_estimated_cost=total_est,
+        total_actual_cost=total_act,
+        total_repair_cost=total_rep,
+        total_disposal_cost=total_disp,
+        total_salvage_value=total_salv,
+        net_reverse_cost=total_act + total_rep + total_disp - total_salv,
+        return_rate_by_reason=reason_counts,
+        dispositions=disposition_counts,
+    )
