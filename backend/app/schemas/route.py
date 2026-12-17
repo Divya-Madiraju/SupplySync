@@ -75,3 +75,29 @@ class RouteResponse(BaseModel):
     notes: Optional[str]
     stops: list[RouteStopResponse] = []
     created_at: datetime
+
+
+class RouteOptimizationResult(BaseModel):
+    route: RouteResponse
+    previous_distance_km: Decimal
+    optimized_distance_km: Decimal
+    distance_saved_km: Decimal
+    previous_cost: Decimal
+    optimized_cost: Decimal
+    cost_saved: Decimal
+    improvement_pct: float
+    algorithm_used: str
+    is_estimated_only: bool = True
+
+
+class RouteComparisonItem(BaseModel):
+    route_id: str
+    route_code: str
+    name: str
+    stop_count: int
+    total_distance_km: Decimal
+    estimated_duration_minutes: int
+    estimated_cost: Decimal
+    currency: str
+    is_optimized: bool
+    is_estimated_only: bool
