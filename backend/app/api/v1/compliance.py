@@ -14,6 +14,7 @@ from app.schemas.compliance import (
     CertificationResponse,
     ComplianceChecklistCreate,
     ComplianceChecklistResponse,
+    ComplianceDashboardSummary,
     ComplianceProfileCreate,
     ComplianceProfileResponse,
     ComplianceRuleCreate,
@@ -37,6 +38,7 @@ from app.services.compliance_service import (
     create_supplier_audit,
     create_violation,
     evaluate_compliance_checklist,
+    get_compliance_dashboard,
     get_compliance_profile,
     list_certifications,
     list_compliance_profiles,
@@ -313,3 +315,11 @@ def patch_violation(
         violation_id=violation_id,
         payload=payload,
     )
+
+
+@router.get("/dashboard", response_model=ComplianceDashboardSummary)
+def get_dashboard(
+    current_user: User = Depends(require_permissions("compliance:read")),
+    db: Session = Depends(get_db),
+) -> ComplianceDashboardSummary:
+    return get_compliance_dashboard(db, organization_id=current_user.organization_id)

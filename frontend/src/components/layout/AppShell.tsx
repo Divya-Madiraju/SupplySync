@@ -13,6 +13,7 @@ import {
   Navigation,
   Package,
   PackageCheck,
+  Scale,
   ShieldCheck,
   Truck,
   UserCheck,
@@ -38,6 +39,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     items: [
       { to: "/suppliers", label: "Suppliers", icon: Users, permission: "suppliers:read" },
       { to: "/contracts", label: "Contracts", icon: FileText, permission: "contracts:read" },
+      { to: "/compliance", label: "Compliance & Audits", icon: Scale, permission: "compliance:read" },
       { to: "/procurement", label: "Procurement", icon: ClipboardList, permission: "procurement:read" },
       { to: "/products", label: "Product Catalog", icon: Package, permission: "products:read" },
     ],
