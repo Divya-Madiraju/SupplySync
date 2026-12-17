@@ -10,7 +10,7 @@ from app.models.auth import (
     role_permissions,
     user_roles,
 )
-from app.models.delivery import Delivery, DeliveryAssignment
+from app.models.delivery import Delivery, DeliveryAssignment, ProofOfDelivery
 from app.models.fleet import (
     Driver,
     DriverDocument,
@@ -106,4 +106,5 @@ __all__ = [
     "RouteStop",
     "Delivery",
     "DeliveryAssignment",
+    "ProofOfDelivery",
 ]

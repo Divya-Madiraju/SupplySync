@@ -84,3 +84,31 @@ class DeliveryResponse(BaseModel):
     notes: Optional[str]
     assignments: list[DeliveryAssignmentResponse] = []
     created_at: datetime
+
+
+class ProofOfDeliveryCreate(BaseModel):
+    signed_by_name: str = Field(min_length=2, max_length=140)
+    signature_data: Optional[str] = None
+    photo_url: Optional[str] = Field(default=None, max_length=500)
+    delivered_units: Optional[int] = Field(default=None, ge=0)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    is_simulated_gps: bool = False
+    condition_status: str = Field(default="intact", pattern="^(intact|minor_damage|partial_shortage)$")
+    notes: Optional[str] = None
+
+
+class ProofOfDeliveryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    delivery_id: str
+    signed_by_name: str
+    signature_data: Optional[str]
+    photo_url: Optional[str]
+    delivered_at: datetime
+    latitude: Optional[float]
+    longitude: Optional[float]
+    is_simulated_gps: bool
+    condition_status: str
+    notes: Optional[str]

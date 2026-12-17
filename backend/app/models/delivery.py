@@ -6,8 +6,10 @@ from datetime import date, datetime
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -57,6 +59,9 @@ class Delivery(Base, TimestampMixin, TenantMixin):
     assignments: Mapped[list["DeliveryAssignment"]] = relationship(
         back_populates="delivery", cascade="all, delete-orphan"
     )
+    proof_of_delivery: Mapped[Optional["ProofOfDelivery"]] = relationship(
+        back_populates="delivery", uselist=False, cascade="all, delete-orphan"
+    )
 
 
 class DeliveryAssignment(Base, TimestampMixin, TenantMixin):
@@ -79,3 +84,31 @@ class DeliveryAssignment(Base, TimestampMixin, TenantMixin):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     delivery: Mapped["Delivery"] = relationship(back_populates="assignments")
+
+
+class ProofOfDelivery(Base, TimestampMixin, TenantMixin):
+    """Electronic proof of delivery (signature, photo reference, condition, coordinates)."""
+
+    __tablename__ = "proof_of_deliveries"
+    __table_args__ = (
+        UniqueConstraint("delivery_id", name="uq_pod_delivery_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    delivery_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("deliveries.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    signed_by_name: Mapped[str] = mapped_column(String(140), nullable=False)
+    signature_data: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    photo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    delivered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    is_simulated_gps: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    condition_status: Mapped[str] = mapped_column(String(32), nullable=False, default="intact")
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    recorded_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    delivery: Mapped["Delivery"] = relationship(back_populates="proof_of_delivery")
