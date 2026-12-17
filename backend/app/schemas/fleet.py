@@ -211,3 +211,38 @@ class DriverComplianceAlert(BaseModel):
     alert_type: str
     expiry_date: date
     days_remaining: int
+
+
+class FleetAssignmentCreate(BaseModel):
+    vehicle_id: str
+    driver_id: str
+    shipment_id: Optional[str] = None
+    expected_return_at: Optional[datetime] = None
+    notes: Optional[str] = None
+
+
+class FleetAssignmentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    vehicle_id: str
+    driver_id: str
+    shipment_id: Optional[str]
+    assigned_at: datetime
+    expected_return_at: Optional[datetime]
+    released_at: Optional[datetime]
+    status: str
+    notes: Optional[str]
+
+
+class FleetUtilizationSummary(BaseModel):
+    total_vehicles: int
+    available_vehicles: int
+    assigned_vehicles: int
+    maintenance_vehicles: int
+    utilization_pct: float
+    total_drivers: int
+    available_drivers: int
+    on_duty_drivers: int
+    active_assignments: int

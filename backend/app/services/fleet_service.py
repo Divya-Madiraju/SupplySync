@@ -8,6 +8,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.database import utc_now
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.core.security import get_user_permission_codes
@@ -15,17 +16,21 @@ from app.models.auth import User
 from app.models.fleet import (
     Driver,
     DriverDocument,
+    FleetAssignment,
     FuelRecord,
     Vehicle,
     VehicleMaintenanceRecord,
     VehicleType,
 )
+from app.models.shipment import Shipment
 from app.schemas.fleet import (
     DriverComplianceAlert,
     DriverCreate,
     DriverDocumentCreate,
     DriverResponse,
     DriverUpdate,
+    FleetAssignmentCreate,
+    FleetUtilizationSummary,
     FuelRecordCreate,
     MaintenanceCreate,
     VehicleCreate,
@@ -477,3 +482,126 @@ def list_driver_compliance_alerts(
                     )
                 )
     return sorted(alerts, key=lambda a: a.days_remaining)
+
+
+def create_fleet_assignment(
+    db: Session, *, organization_id: str, actor: User, payload: FleetAssignmentCreate
+) -> FleetAssignment:
+    vehicle = get_vehicle(db, organization_id=organization_id, vehicle_id=payload.vehicle_id)
+    if vehicle.status != "available":
+        raise ValidationDomainError(f"Vehicle is not available (current status: '{vehicle.status}')")
+
+    driver = get_driver_orm(db, organization_id=organization_id, driver_id=payload.driver_id)
+    if driver.availability_status != "available":
+        raise ValidationDomainError(
+            f"Driver is not available (current status: '{driver.availability_status}')"
+        )
+
+    if payload.shipment_id:
+        shp = db.execute(
+            select(Shipment.id).where(
+                Shipment.organization_id == organization_id,
+                Shipment.id == payload.shipment_id,
+            )
+        ).scalar_one_or_none()
+        if shp is None:
+            raise ValidationDomainError("Shipment not found in organization")
+
+    assignment = FleetAssignment(
+        organization_id=organization_id,
+        vehicle_id=vehicle.id,
+        driver_id=driver.id,
+        shipment_id=payload.shipment_id,
+        expected_return_at=payload.expected_return_at,
+        status="active",
+        notes=payload.notes,
+    )
+    vehicle.status = "assigned"
+    driver.availability_status = "on_duty"
+    db.add(assignment)
+    db.flush()
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="fleet.assignment_created",
+        entity_type="fleet_assignment",
+        entity_id=assignment.id,
+        details={"vehicle_id": vehicle.id, "driver_id": driver.id},
+    )
+    db.commit()
+    db.refresh(assignment)
+    return assignment
+
+
+def complete_fleet_assignment(
+    db: Session, *, organization_id: str, actor: User, assignment_id: str
+) -> FleetAssignment:
+    assignment = db.execute(
+        select(FleetAssignment).where(
+            FleetAssignment.organization_id == organization_id,
+            FleetAssignment.id == assignment_id,
+        )
+    ).scalar_one_or_none()
+    if assignment is None:
+        raise NotFoundError("Fleet assignment not found")
+    if assignment.status != "active":
+        raise ValidationDomainError(f"Assignment is already '{assignment.status}'")
+
+    assignment.status = "completed"
+    assignment.released_at = utc_now()
+    vehicle = get_vehicle(db, organization_id=organization_id, vehicle_id=assignment.vehicle_id)
+    driver = get_driver_orm(db, organization_id=organization_id, driver_id=assignment.driver_id)
+    if vehicle.status == "assigned":
+        vehicle.status = "available"
+    if driver.availability_status == "on_duty":
+        driver.availability_status = "available"
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="fleet.assignment_completed",
+        entity_type="fleet_assignment",
+        entity_id=assignment.id,
+    )
+    db.commit()
+    db.refresh(assignment)
+    return assignment
+
+
+def get_fleet_utilization(db: Session, *, organization_id: str) -> FleetUtilizationSummary:
+    vehicles = list(
+        db.execute(select(Vehicle).where(Vehicle.organization_id == organization_id, Vehicle.is_active.is_(True)))
+        .scalars()
+        .all()
+    )
+    drivers = list(
+        db.execute(select(Driver).where(Driver.organization_id == organization_id, Driver.is_active.is_(True)))
+        .scalars()
+        .all()
+    )
+    active_assignments = list(
+        db.execute(
+            select(FleetAssignment.id).where(
+                FleetAssignment.organization_id == organization_id,
+                FleetAssignment.status == "active",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    total_v = len(vehicles)
+    assigned_v = sum(1 for v in vehicles if v.status == "assigned")
+    return FleetUtilizationSummary(
+        total_vehicles=total_v,
+        available_vehicles=sum(1 for v in vehicles if v.status == "available"),
+        assigned_vehicles=assigned_v,
+        maintenance_vehicles=sum(1 for v in vehicles if v.status == "maintenance"),
+        utilization_pct=round((assigned_v / total_v) * 100, 2) if total_v else 0.0,
+        total_drivers=len(drivers),
+        available_drivers=sum(1 for d in drivers if d.availability_status == "available"),
+        on_duty_drivers=sum(1 for d in drivers if d.availability_status == "on_duty"),
+        active_assignments=len(active_assignments),
+    )
