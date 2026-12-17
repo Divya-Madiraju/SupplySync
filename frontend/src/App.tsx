@@ -4,11 +4,13 @@ import { AppShell } from "./components/layout/AppShell";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AdminPage } from "./pages/AdminPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
+import { WarehousesPage } from "./pages/WarehousesPage";
 
 const AppRoutes: React.FC = () => {
   const { user, loading } = useAuth();
@@ -32,24 +34,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/suppliers" element={<SuppliersPage />} />
         <Route path="/procurement" element={<ProcurementPage />} />
         <Route path="/products" element={<ProductsPage />} />
-        <Route
-          path="/warehouses"
-          element={
-            <ModulePlaceholderPage
-              title="Warehouse Management (WMS)"
-              description="Warehouses, storage bins, capacity, and fulfillment operations"
-            />
-          }
-        />
-        <Route
-          path="/inventory"
-          element={
-            <ModulePlaceholderPage
-              title="Inventory Control"
-              description="Real-time stock balances, lot tracking, transfers, and low-stock alerts"
-            />
-          }
-        />
+        <Route path="/warehouses" element={<WarehousesPage />} />
+        <Route path="/inventory" element={<InventoryPage />} />
         <Route
           path="/shipments"
           element={

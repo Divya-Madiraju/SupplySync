@@ -28,6 +28,14 @@ from app.models.supplier import (
     SupplierContract,
     SupplierPerformanceRecord,
 )
+from app.models.warehouse_inventory import (
+    InventoryItem,
+    InventoryTransfer,
+    StockMovement,
+    StorageBin,
+    Warehouse,
+    WarehouseTask,
+)
 
 __all__ = [
     "Organization",
@@ -53,4 +61,10 @@ __all__ = [
     "GoodsReceipt",
     "GoodsReceiptItem",
     "PurchaseInvoice",
+    "Warehouse",
+    "StorageBin",
+    "InventoryItem",
+    "StockMovement",
+    "InventoryTransfer",
+    "WarehouseTask",
 ]
