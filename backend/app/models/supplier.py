@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -100,8 +101,30 @@ class SupplierContract(Base, TimestampMixin, TenantMixin):
     sla_on_time_target_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=Decimal("95.00"))
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
     terms_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    category: Mapped[str] = mapped_column(String(64), nullable=False, default="master_supply")
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    approval_status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    approved_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    renewal_notice_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    auto_renew: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    risk_level: Mapped[str] = mapped_column(String(24), nullable=False, default="low")
+    parent_contract_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("supplier_contracts.id", ondelete="SET NULL"), nullable=True
+    )
 
     supplier: Mapped["Supplier"] = relationship(back_populates="contracts")
+    versions: Mapped[list["ContractVersion"]] = relationship(
+        back_populates="contract", cascade="all, delete-orphan"
+    )
+    documents: Mapped[list["ContractDocument"]] = relationship(
+        back_populates="contract", cascade="all, delete-orphan"
+    )
+    audit_events: Mapped[list["ContractAuditEvent"]] = relationship(
+        back_populates="contract", cascade="all, delete-orphan"
+    )
 
 
 class SupplierPerformanceRecord(Base, TimestampMixin, TenantMixin):
