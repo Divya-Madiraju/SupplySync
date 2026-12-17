@@ -5,10 +5,11 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError
+from app.core.database import utc_now
+from app.core.exceptions import NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.finance import PaymentSchedule, VendorPayment
@@ -17,6 +18,7 @@ from app.models.procurement import PurchaseInvoice
 from app.models.supplier import Supplier
 from app.schemas.finance import (
     PayablesSummaryResponse,
+    PaymentExecuteRequest,
     PaymentScheduleCreate,
     VendorPaymentCreate,
 )
@@ -216,3 +218,127 @@ def create_payment_schedule(
     db.commit()
     db.refresh(sched)
     return sched
+
+
+def _get_vendor_payment(
+    db: Session, *, organization_id: str, payment_id: str
+) -> VendorPayment:
+    payment = db.execute(
+        select(VendorPayment).where(
+            VendorPayment.organization_id == organization_id,
+            VendorPayment.id == payment_id,
+        )
+    ).scalar_one_or_none()
+    if payment is None:
+        raise NotFoundError("Vendor payment not found", details={"payment_id": payment_id})
+    return payment
+
+
+def approve_vendor_payment(
+    db: Session, *, organization_id: str, actor: User, payment_id: str
+) -> VendorPayment:
+    payment = _get_vendor_payment(db, organization_id=organization_id, payment_id=payment_id)
+    if payment.status not in ("scheduled", "pending_approval"):
+        raise ValidationDomainError(
+            "Only scheduled or pending payments can be approved",
+            details={"status": payment.status},
+        )
+    payment.status = "approved"
+    payment.approved_by_user_id = actor.id
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="finance.payment_approved",
+        entity_type="vendor_payment",
+        entity_id=payment.id,
+    )
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+def execute_vendor_payment(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payment_id: str,
+    payload: PaymentExecuteRequest | None = None,
+) -> VendorPayment:
+    payment = _get_vendor_payment(db, organization_id=organization_id, payment_id=payment_id)
+    if payment.status != "approved":
+        raise ValidationDomainError(
+            "Payment must be approved before execution",
+            details={"status": payment.status},
+        )
+    payment.status = "paid"
+    payment.paid_at = utc_now()
+    payment.reference_code = (
+        payload.reference_code if payload and payload.reference_code else f"CLR-{uuid4().hex[:8].upper()}"
+    )
+    if payload and payload.notes:
+        payment.notes = f"{payment.notes or ''}\n{payload.notes}".strip()
+
+    db.flush()
+
+    if payment.purchase_invoice_id:
+        paid_sum = db.execute(
+            select(func.coalesce(func.sum(VendorPayment.amount), Decimal("0.00"))).where(
+                VendorPayment.organization_id == organization_id,
+                VendorPayment.purchase_invoice_id == payment.purchase_invoice_id,
+                VendorPayment.status == "paid",
+            )
+        ).scalar_one()
+        pinv = db.execute(
+            select(PurchaseInvoice).where(PurchaseInvoice.id == payment.purchase_invoice_id)
+        ).scalar_one_or_none()
+        if pinv and Decimal(str(paid_sum)) >= pinv.amount:
+            pinv.status = "paid"
+
+    if payment.freight_invoice_id:
+        paid_f = db.execute(
+            select(func.coalesce(func.sum(VendorPayment.amount), Decimal("0.00"))).where(
+                VendorPayment.organization_id == organization_id,
+                VendorPayment.freight_invoice_id == payment.freight_invoice_id,
+                VendorPayment.status == "paid",
+            )
+        ).scalar_one()
+        finv = db.execute(
+            select(FreightInvoice).where(FreightInvoice.id == payment.freight_invoice_id)
+        ).scalar_one_or_none()
+        if finv and Decimal(str(paid_f)) >= finv.billed_amount:
+            finv.paid_at = utc_now()
+            finv.payment_reference = payment.reference_code
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="finance.payment_executed",
+        entity_type="vendor_payment",
+        entity_id=payment.id,
+    )
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+def cancel_vendor_payment(
+    db: Session, *, organization_id: str, actor: User, payment_id: str
+) -> VendorPayment:
+    payment = _get_vendor_payment(db, organization_id=organization_id, payment_id=payment_id)
+    if payment.status == "paid":
+        raise ValidationDomainError("Paid payments cannot be cancelled", details={"status": payment.status})
+    payment.status = "cancelled"
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="finance.payment_cancelled",
+        entity_type="vendor_payment",
+        entity_id=payment.id,
+    )
+    db.commit()
+    db.refresh(payment)
+    return payment

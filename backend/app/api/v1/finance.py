@@ -11,14 +11,18 @@ from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.finance import (
     PayablesSummaryResponse,
+    PaymentExecuteRequest,
     PaymentScheduleCreate,
     PaymentScheduleResponse,
     VendorPaymentCreate,
     VendorPaymentResponse,
 )
 from app.services.finance_service import (
+    approve_vendor_payment,
+    cancel_vendor_payment,
     create_payment_schedule,
     create_vendor_payment,
+    execute_vendor_payment,
     get_payables_summary,
     list_payment_schedules,
     list_vendor_payments,
@@ -90,4 +94,48 @@ def post_schedule(
         organization_id=current_user.organization_id,
         actor=current_user,
         payload=payload,
+    )
+
+
+@router.post("/payments/{payment_id}/approve", response_model=VendorPaymentResponse)
+def post_approve_payment(
+    payment_id: str,
+    current_user: User = Depends(require_permissions("finance:approve")),
+    db: Session = Depends(get_db),
+) -> VendorPaymentResponse:
+    return approve_vendor_payment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payment_id=payment_id,
+    )
+
+
+@router.post("/payments/{payment_id}/execute", response_model=VendorPaymentResponse)
+def post_execute_payment(
+    payment_id: str,
+    payload: PaymentExecuteRequest | None = None,
+    current_user: User = Depends(require_permissions("finance:approve")),
+    db: Session = Depends(get_db),
+) -> VendorPaymentResponse:
+    return execute_vendor_payment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payment_id=payment_id,
+        payload=payload,
+    )
+
+
+@router.post("/payments/{payment_id}/cancel", response_model=VendorPaymentResponse)
+def post_cancel_payment(
+    payment_id: str,
+    current_user: User = Depends(require_permissions("finance:write")),
+    db: Session = Depends(get_db),
+) -> VendorPaymentResponse:
+    return cancel_vendor_payment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payment_id=payment_id,
     )
