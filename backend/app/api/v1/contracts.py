@@ -1,0 +1,150 @@
+"""Contract Lifecycle Management REST API routes."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.pagination import PaginatedResponse, PaginationParams
+from app.core.security import require_permissions
+from app.models.auth import User
+from app.schemas.contract import (
+    ContractAuditEventResponse,
+    ContractCreate,
+    ContractDetailResponse,
+    ContractDocumentCreate,
+    ContractDocumentResponse,
+    ContractResponse,
+    ContractUpdate,
+    ContractVersionCreate,
+    ContractVersionResponse,
+)
+from app.services.contract_service import (
+    add_contract_document,
+    add_contract_version,
+    create_contract,
+    get_contract,
+    list_contracts,
+    update_contract,
+)
+
+router = APIRouter(prefix="/contracts")
+
+
+@router.get("", response_model=PaginatedResponse[ContractResponse])
+def get_contracts(
+    search: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    approval_status: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    supplier_id: str | None = Query(default=None),
+    pagination: PaginationParams = Depends(),
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[ContractResponse]:
+    rows, meta = list_contracts(
+        db,
+        organization_id=current_user.organization_id,
+        pagination=pagination,
+        search=search,
+        status_filter=status_filter,
+        approval_status=approval_status,
+        category=category,
+        supplier_id=supplier_id,
+    )
+    return PaginatedResponse[ContractResponse](
+        items=[ContractResponse.model_validate(c) for c in rows],
+        meta=meta,
+    )
+
+
+@router.post("", response_model=ContractDetailResponse, status_code=status.HTTP_201_CREATED)
+def post_contract(
+    payload: ContractCreate,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> ContractDetailResponse:
+    return create_contract(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/{contract_id}", response_model=ContractDetailResponse)
+def get_contract_detail(
+    contract_id: str,
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> ContractDetailResponse:
+    return get_contract(
+        db,
+        organization_id=current_user.organization_id,
+        contract_id=contract_id,
+        include_relations=True,
+    )
+
+
+@router.patch("/{contract_id}", response_model=ContractDetailResponse)
+def patch_contract(
+    contract_id: str,
+    payload: ContractUpdate,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> ContractDetailResponse:
+    return update_contract(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        payload=payload,
+    )
+
+
+@router.post("/{contract_id}/versions", response_model=ContractVersionResponse, status_code=status.HTTP_201_CREATED)
+def post_contract_version(
+    contract_id: str,
+    payload: ContractVersionCreate,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> ContractVersionResponse:
+    return add_contract_version(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        payload=payload,
+    )
+
+
+@router.post("/{contract_id}/documents", response_model=ContractDocumentResponse, status_code=status.HTTP_201_CREATED)
+def post_contract_document(
+    contract_id: str,
+    payload: ContractDocumentCreate,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> ContractDocumentResponse:
+    return add_contract_document(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        payload=payload,
+    )
+
+
+@router.get("/{contract_id}/audit-events", response_model=list[ContractAuditEventResponse])
+def get_contract_audit_events(
+    contract_id: str,
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> list[ContractAuditEventResponse]:
+    contract = get_contract(
+        db,
+        organization_id=current_user.organization_id,
+        contract_id=contract_id,
+        include_relations=True,
+    )
+    return [ContractAuditEventResponse.model_validate(ev) for ev in contract.audit_events]
