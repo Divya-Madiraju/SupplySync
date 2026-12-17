@@ -11,6 +11,12 @@ from app.models.auth import (
     user_roles,
 )
 from app.models.product import Product, ProductCategory
+from app.models.supplier import (
+    Supplier,
+    SupplierContact,
+    SupplierContract,
+    SupplierPerformanceRecord,
+)
 
 __all__ = [
     "Organization",
@@ -23,4 +29,8 @@ __all__ = [
     "user_roles",
     "ProductCategory",
     "Product",
+    "Supplier",
+    "SupplierContact",
+    "SupplierContract",
+    "SupplierPerformanceRecord",
 ]

@@ -116,3 +116,62 @@ export interface Product {
   created_at: string;
   updated_at: string;
 }
+
+export interface Supplier {
+  id: string;
+  organization_id: string;
+  code: string;
+  name: string;
+  category: string;
+  tier: string;
+  country: string;
+  city?: string | null;
+  payment_terms: string;
+  currency: string;
+  onboarding_status: string;
+  verification_status: string;
+  risk_level: string;
+  compliance_status: string;
+  overall_rating: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface SupplierContact {
+  id: string;
+  supplier_id: string;
+  full_name: string;
+  role_title?: string | null;
+  email: string;
+  phone?: string | null;
+  is_primary: boolean;
+}
+
+export interface SupplierContract {
+  id: string;
+  supplier_id: string;
+  contract_number: string;
+  title: string;
+  start_date: string;
+  end_date: string;
+  contract_value: string;
+  currency: string;
+  sla_on_time_target_pct: string;
+  status: string;
+}
+
+export interface SupplierPerformanceRecord {
+  id: string;
+  supplier_id: string;
+  evaluation_period: string;
+  on_time_delivery_pct: string;
+  defect_rate_pct: string;
+  fulfillment_rate_pct: string;
+  composite_score: string;
+}
+
+export interface SupplierDetail extends Supplier {
+  contacts: SupplierContact[];
+  contracts: SupplierContract[];
+  performance_records: SupplierPerformanceRecord[];
+}

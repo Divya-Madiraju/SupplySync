@@ -7,6 +7,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { SuppliersPage } from "./pages/SuppliersPage";
 
 const AppRoutes: React.FC = () => {
   const { user, loading } = useAuth();
@@ -27,15 +28,7 @@ const AppRoutes: React.FC = () => {
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/" element={<DashboardPage />} />
-        <Route
-          path="/suppliers"
-          element={
-            <ModulePlaceholderPage
-              title="Supplier Management"
-              description="Supplier profiles, onboarding, contracts, and performance ratings"
-            />
-          }
-        />
+        <Route path="/suppliers" element={<SuppliersPage />} />
         <Route
           path="/procurement"
           element={
