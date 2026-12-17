@@ -13,7 +13,7 @@ from app.core.pagination import PaginationMeta, PaginationParams, paginate_selec
 from app.models.auth import User
 from app.models.fleet import Vehicle
 from app.models.route import Route, RouteStop
-from app.schemas.route import RouteCreate
+from app.schemas.route import RouteComparisonItem, RouteCreate, RouteOptimizationResult
 from app.services.auth_service import record_audit_event
 
 EARTH_RADIUS_KM = 6371.0
@@ -163,3 +163,108 @@ def list_routes(
     )
     rows, meta = paginate_select(db, stmt, pagination)
     return list(rows), meta
+
+
+def optimize_existing_route(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    route_id: str,
+    rate_per_km: Decimal | None = None,
+) -> RouteOptimizationResult:
+    from app.services.route_optimizer import Waypoint, optimize_stop_sequence
+
+    route = get_route(db, organization_id=organization_id, route_id=route_id)
+    prev_dist = route.total_distance_km
+    prev_cost = route.estimated_cost
+    effective_rate = (
+        rate_per_km
+        if rate_per_km is not None
+        else ((prev_cost / prev_dist) if prev_dist > 0 else Decimal("1.85"))
+    )
+
+    waypoints = [Waypoint(id=s.id, lat=s.latitude, lng=s.longitude) for s in route.stops]
+    ordered_wps, algo = optimize_stop_sequence(
+        origin=(route.origin_lat, route.origin_lng),
+        destination=(route.destination_lat, route.destination_lng),
+        waypoints=waypoints,
+    )
+
+    stops_by_id = {s.id: s for s in route.stops}
+    reordered_stops = [stops_by_id[wp.id] for wp in ordered_wps]
+    new_dist, new_dur, new_cost = recalculate_route_metrics(
+        origin=(route.origin_lat, route.origin_lng),
+        destination=(route.destination_lat, route.destination_lng),
+        stops=reordered_stops,
+        rate_per_km=effective_rate,
+    )
+
+    # Keep current sequence if optimizer did not improve
+    if new_dist <= prev_dist:
+        route.total_distance_km = new_dist
+        route.estimated_duration_minutes = new_dur
+        route.estimated_cost = new_cost
+    else:
+        new_dist = prev_dist
+        new_cost = prev_cost
+
+    route.is_optimized = True
+    dist_saved = max(Decimal("0.00"), prev_dist - new_dist)
+    cost_saved = max(Decimal("0.00"), prev_cost - new_cost)
+    improvement_pct = round(float(dist_saved / prev_dist * 100), 2) if prev_dist > 0 else 0.0
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="route.optimized",
+        entity_type="route",
+        entity_id=route.id,
+        details={"algorithm": algo, "distance_saved_km": str(dist_saved)},
+    )
+    db.commit()
+    refreshed = get_route(db, organization_id=organization_id, route_id=route.id)
+    return RouteOptimizationResult(
+        route=refreshed,
+        previous_distance_km=prev_dist,
+        optimized_distance_km=new_dist,
+        distance_saved_km=dist_saved,
+        previous_cost=prev_cost,
+        optimized_cost=new_cost,
+        cost_saved=cost_saved,
+        improvement_pct=improvement_pct,
+        algorithm_used=algo,
+        is_estimated_only=True,
+    )
+
+
+def compare_routes(
+    db: Session, *, organization_id: str, route_ids: list[str]
+) -> list[RouteComparisonItem]:
+    if not route_ids:
+        return []
+    routes = (
+        db.execute(
+            select(Route)
+            .where(Route.organization_id == organization_id, Route.id.in_(route_ids))
+            .options(selectinload(Route.stops))
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        RouteComparisonItem(
+            route_id=r.id,
+            route_code=r.route_code,
+            name=r.name,
+            stop_count=len(r.stops),
+            total_distance_km=r.total_distance_km,
+            estimated_duration_minutes=r.estimated_duration_minutes,
+            estimated_cost=r.estimated_cost,
+            currency=r.currency,
+            is_optimized=r.is_optimized,
+            is_estimated_only=r.is_estimated_only,
+        )
+        for r in routes
+    ]
