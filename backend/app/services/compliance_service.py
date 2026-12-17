@@ -2,25 +2,32 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import utc_now
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.compliance import (
     ComplianceChecklistRecord,
     ComplianceRule,
+    RegulatoryDocument,
+    SupplierCertification,
     SupplierComplianceProfile,
 )
+from app.models.product import Product
 from app.models.supplier import Supplier
 from app.schemas.compliance import (
+    CertificationCreate,
     ComplianceChecklistCreate,
     ComplianceProfileCreate,
     ComplianceRuleCreate,
+    ExpiringCertificationAlert,
+    RegulatoryDocumentCreate,
 )
 from app.services.auth_service import record_audit_event
 
@@ -257,3 +264,154 @@ def approve_compliance_profile(
     )
     db.commit()
     return get_compliance_profile(db, organization_id=organization_id, profile_id=profile.id)
+
+
+def list_certifications(
+    db: Session,
+    *,
+    organization_id: str,
+    supplier_id: str | None = None,
+) -> list[SupplierCertification]:
+    stmt = select(SupplierCertification).where(
+        SupplierCertification.organization_id == organization_id
+    )
+    if supplier_id:
+        stmt = stmt.where(SupplierCertification.supplier_id == supplier_id)
+    return db.execute(stmt.order_by(SupplierCertification.expiry_date.asc())).scalars().all()
+
+
+def create_certification(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: CertificationCreate,
+) -> SupplierCertification:
+    if payload.expiry_date <= payload.issued_date:
+        raise ValidationDomainError("Certification expiry_date must be after issued_date")
+    sup = db.execute(
+        select(Supplier.id).where(
+            Supplier.id == payload.supplier_id, Supplier.organization_id == organization_id
+        )
+    ).scalar_one_or_none()
+    if sup is None:
+        raise NotFoundError("Supplier not found", details={"supplier_id": payload.supplier_id})
+
+    cert = SupplierCertification(
+        organization_id=organization_id,
+        supplier_id=payload.supplier_id,
+        certification_name=payload.certification_name.strip(),
+        issuing_body=payload.issuing_body.strip(),
+        certificate_number=payload.certificate_number.strip(),
+        issued_date=payload.issued_date,
+        expiry_date=payload.expiry_date,
+        document_url=payload.document_url,
+    )
+    db.add(cert)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="compliance.certification_recorded",
+        entity_type="supplier_certification",
+        entity_id=cert.id,
+    )
+    db.commit()
+    db.refresh(cert)
+    return cert
+
+
+def list_expiring_certifications(
+    db: Session,
+    *,
+    organization_id: str,
+    within_days: int = 60,
+) -> list[ExpiringCertificationAlert]:
+    today = date.today()
+    cutoff = today + timedelta(days=within_days)
+    rows = (
+        db.execute(
+            select(SupplierCertification)
+            .where(
+                SupplierCertification.organization_id == organization_id,
+                SupplierCertification.expiry_date <= cutoff,
+            )
+            .order_by(SupplierCertification.expiry_date.asc())
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        ExpiringCertificationAlert(
+            certification_id=c.id,
+            supplier_id=c.supplier_id,
+            certification_name=c.certification_name,
+            certificate_number=c.certificate_number,
+            expiry_date=c.expiry_date,
+            days_remaining=(c.expiry_date - today).days,
+        )
+        for c in rows
+    ]
+
+
+def list_regulatory_documents(
+    db: Session,
+    *,
+    organization_id: str,
+    supplier_id: str | None = None,
+) -> list[RegulatoryDocument]:
+    stmt = select(RegulatoryDocument).where(RegulatoryDocument.organization_id == organization_id)
+    if supplier_id:
+        stmt = stmt.where(RegulatoryDocument.supplier_id == supplier_id)
+    return db.execute(stmt.order_by(RegulatoryDocument.created_at.desc())).scalars().all()
+
+
+def create_regulatory_document(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: RegulatoryDocumentCreate,
+) -> RegulatoryDocument:
+    if payload.supplier_id:
+        sup = db.execute(
+            select(Supplier.id).where(
+                Supplier.id == payload.supplier_id, Supplier.organization_id == organization_id
+            )
+        ).scalar_one_or_none()
+        if sup is None:
+            raise NotFoundError("Supplier not found", details={"supplier_id": payload.supplier_id})
+    if payload.product_id:
+        prod = db.execute(
+            select(Product.id).where(
+                Product.id == payload.product_id, Product.organization_id == organization_id
+            )
+        ).scalar_one_or_none()
+        if prod is None:
+            raise NotFoundError("Product not found", details={"product_id": payload.product_id})
+
+    doc = RegulatoryDocument(
+        organization_id=organization_id,
+        supplier_id=payload.supplier_id,
+        product_id=payload.product_id,
+        document_type=payload.document_type.strip(),
+        jurisdiction=payload.jurisdiction.strip().upper(),
+        title=payload.title.strip(),
+        file_name=payload.file_name.strip(),
+        file_url=payload.file_url,
+        expiry_date=payload.expiry_date,
+    )
+    db.add(doc)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="compliance.document_uploaded",
+        entity_type="regulatory_document",
+        entity_id=doc.id,
+    )
+    db.commit()
+    db.refresh(doc)
+    return doc

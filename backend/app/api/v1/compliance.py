@@ -10,21 +10,31 @@ from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.compliance import (
+    CertificationCreate,
+    CertificationResponse,
     ComplianceChecklistCreate,
     ComplianceChecklistResponse,
     ComplianceProfileCreate,
     ComplianceProfileResponse,
     ComplianceRuleCreate,
     ComplianceRuleResponse,
+    ExpiringCertificationAlert,
+    RegulatoryDocumentCreate,
+    RegulatoryDocumentResponse,
 )
 from app.services.compliance_service import (
     approve_compliance_profile,
+    create_certification,
     create_compliance_profile,
     create_compliance_rule,
+    create_regulatory_document,
     evaluate_compliance_checklist,
     get_compliance_profile,
+    list_certifications,
     list_compliance_profiles,
     list_compliance_rules,
+    list_expiring_certifications,
+    list_regulatory_documents,
 )
 
 router = APIRouter(prefix="/compliance")
@@ -135,4 +145,71 @@ def post_approve_profile(
         actor=current_user,
         profile_id=profile_id,
         approved=approved,
+    )
+
+
+@router.get("/certifications", response_model=list[CertificationResponse])
+def get_certifications(
+    supplier_id: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("compliance:read")),
+    db: Session = Depends(get_db),
+) -> list[CertificationResponse]:
+    return [
+        CertificationResponse.model_validate(c)
+        for c in list_certifications(
+            db, organization_id=current_user.organization_id, supplier_id=supplier_id
+        )
+    ]
+
+
+@router.post("/certifications", response_model=CertificationResponse, status_code=status.HTTP_201_CREATED)
+def post_certification(
+    payload: CertificationCreate,
+    current_user: User = Depends(require_permissions("compliance:write")),
+    db: Session = Depends(get_db),
+) -> CertificationResponse:
+    return create_certification(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/certifications/expiring", response_model=list[ExpiringCertificationAlert])
+def get_expiring_certifications(
+    within_days: int = Query(default=60, ge=1, le=365),
+    current_user: User = Depends(require_permissions("compliance:read")),
+    db: Session = Depends(get_db),
+) -> list[ExpiringCertificationAlert]:
+    return list_expiring_certifications(
+        db, organization_id=current_user.organization_id, within_days=within_days
+    )
+
+
+@router.get("/documents", response_model=list[RegulatoryDocumentResponse])
+def get_documents(
+    supplier_id: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("compliance:read")),
+    db: Session = Depends(get_db),
+) -> list[RegulatoryDocumentResponse]:
+    return [
+        RegulatoryDocumentResponse.model_validate(d)
+        for d in list_regulatory_documents(
+            db, organization_id=current_user.organization_id, supplier_id=supplier_id
+        )
+    ]
+
+
+@router.post("/documents", response_model=RegulatoryDocumentResponse, status_code=status.HTTP_201_CREATED)
+def post_document(
+    payload: RegulatoryDocumentCreate,
+    current_user: User = Depends(require_permissions("compliance:write")),
+    db: Session = Depends(get_db),
+) -> RegulatoryDocumentResponse:
+    return create_regulatory_document(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
     )
