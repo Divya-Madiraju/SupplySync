@@ -6,11 +6,13 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../contexts/AuthContext";
 import type { AuditLog, PaginatedResponse, ReadinessResponse } from "../types/api";
+import type { LogisticsDashboard } from "../types/logistics";
 
 export const DashboardPage: React.FC = () => {
   const { organization, hasPermission } = useAuth();
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [logisticsDash, setLogisticsDash] = useState<LogisticsDashboard | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -19,6 +21,10 @@ export const DashboardPage: React.FC = () => {
       try {
         const ready = await apiRequest<ReadinessResponse>("/ready", { skipAuth: true });
         if (active) setReadiness(ready);
+        if (hasPermission("shipments:read")) {
+          const dash = await apiRequest<LogisticsDashboard>("/logistics/dashboard");
+          if (active) setLogisticsDash(dash);
+        }
         if (hasPermission("audit:read")) {
           const logs = await apiRequest<PaginatedResponse<AuditLog>>(
             "/organizations/audit-logs?page=1&page_size=8"
@@ -100,6 +106,54 @@ export const DashboardPage: React.FC = () => {
         />
       </div>
 
+      {logisticsDash && (
+        <div className="mb-6 space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard
+              label="In-Transit Shipments"
+              value={logisticsDash.analytics.in_transit_shipments}
+              sublabel={`${logisticsDash.analytics.total_shipments} total shipments`}
+            />
+            <KpiCard
+              label="On-Time Delivery"
+              value={`${logisticsDash.analytics.on_time_delivery_pct.toFixed(1)}%`}
+              sublabel={`${logisticsDash.analytics.delayed_shipments} delayed`}
+              accent={logisticsDash.analytics.delayed_shipments > 0 ? "warning" : "success"}
+            />
+            <KpiCard
+              label="Fleet Utilization"
+              value={`${logisticsDash.analytics.fleet_utilization_pct.toFixed(1)}%`}
+              sublabel={`${logisticsDash.analytics.optimized_routes} / ${logisticsDash.analytics.total_routes} routes optimized`}
+            />
+            <KpiCard
+              label="Open Attention Alerts"
+              value={logisticsDash.attention_alerts.length}
+              sublabel={`Disputed invoices: ${logisticsDash.disputed_freight_invoices} · Expiring CDLs: ${logisticsDash.expiring_driver_credentials}`}
+              accent={logisticsDash.attention_alerts.length > 0 ? "warning" : "default"}
+            />
+          </div>
+
+          {logisticsDash.attention_alerts.length > 0 && (
+            <div className="rounded-md border border-amber-200 bg-white p-4 shadow-sm">
+              <h2 className="mb-2 text-sm font-semibold text-slate-800">
+                Logistics Operations Attention Queue
+              </h2>
+              <ul className="divide-y divide-slate-100 text-xs">
+                {logisticsDash.attention_alerts.map((a, idx) => (
+                  <li key={`${a.reference_id}-${idx}`} className="flex items-center justify-between py-1.5">
+                    <span className="font-medium text-slate-800">{a.title}</span>
+                    <StatusBadge
+                      status={`${a.category} · ${a.severity}`}
+                      tone={a.severity === "critical" || a.severity === "high" ? "danger" : "warning"}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <h2 className="mb-2.5 text-sm font-semibold text-slate-800">
@@ -136,8 +190,12 @@ export const DashboardPage: React.FC = () => {
               <span>Procurement & Purchase Orders</span>
               <StatusBadge status="active" />
             </li>
-            <li className="flex items-center justify-between">
+            <li className="flex items-center justify-between border-b border-slate-100 pb-1.5">
               <span>Warehouse & Inventory Control</span>
+              <StatusBadge status="active" />
+            </li>
+            <li className="flex items-center justify-between">
+              <span>Logistics, Fleet & Freight</span>
               <StatusBadge status="active" />
             </li>
           </ul>
