@@ -13,6 +13,7 @@ from app.models.auth import (
 from app.models.fleet import (
     Driver,
     DriverDocument,
+    FleetAssignment,
     FuelRecord,
     Vehicle,
     VehicleMaintenanceRecord,
@@ -98,4 +99,5 @@ __all__ = [
     "FuelRecord",
     "Driver",
     "DriverDocument",
+    "FleetAssignment",
 ]

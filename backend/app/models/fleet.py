@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import (
     Boolean,
     Date,
+    DateTime,
     ForeignKey,
     Integer,
     Numeric,
@@ -18,7 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base, TenantMixin, TimestampMixin, generate_uuid
+from app.core.database import Base, TenantMixin, TimestampMixin, generate_uuid, utc_now
 
 
 class VehicleType(Base, TimestampMixin, TenantMixin):
@@ -167,3 +168,25 @@ class DriverDocument(Base, TimestampMixin, TenantMixin):
     verification_status: Mapped[str] = mapped_column(String(24), nullable=False, default="verified")
 
     driver: Mapped["Driver"] = relationship(back_populates="documents")
+
+
+class FleetAssignment(Base, TimestampMixin, TenantMixin):
+    """Operational allocation of a vehicle and driver to a shipment or dispatch."""
+
+    __tablename__ = "fleet_assignments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    vehicle_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    driver_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("drivers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    shipment_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("shipments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    expected_return_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    released_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="active", index=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

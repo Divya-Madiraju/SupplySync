@@ -10,7 +10,7 @@ from app.core.database import get_db
 from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import require_permissions
 from app.models.auth import User
-from app.models.fleet import FuelRecord, VehicleMaintenanceRecord
+from app.models.fleet import FleetAssignment, FuelRecord, VehicleMaintenanceRecord
 from app.schemas.fleet import (
     DriverComplianceAlert,
     DriverCreate,
@@ -18,6 +18,9 @@ from app.schemas.fleet import (
     DriverDocumentResponse,
     DriverResponse,
     DriverUpdate,
+    FleetAssignmentCreate,
+    FleetAssignmentResponse,
+    FleetUtilizationSummary,
     FuelRecordCreate,
     FuelRecordResponse,
     MaintenanceCreate,
@@ -33,10 +36,13 @@ from app.services.fleet_service import (
     add_driver_document,
     add_fuel_record,
     add_maintenance_record,
+    complete_fleet_assignment,
     create_driver,
+    create_fleet_assignment,
     create_vehicle,
     create_vehicle_type,
     get_driver_orm,
+    get_fleet_utilization,
     get_vehicle,
     get_vehicle_operating_costs,
     list_driver_compliance_alerts,
@@ -302,4 +308,53 @@ def post_driver_document(
         actor=current_user,
         driver_id=driver_id,
         payload=payload,
+    )
+
+
+@router.get("/utilization", response_model=FleetUtilizationSummary)
+def get_utilization(
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> FleetUtilizationSummary:
+    return get_fleet_utilization(db, organization_id=current_user.organization_id)
+
+
+@router.get("/assignments", response_model=list[FleetAssignmentResponse])
+def get_assignments(
+    status_filter: str | None = Query(default=None, alias="status"),
+    current_user: User = Depends(require_permissions("fleet:read")),
+    db: Session = Depends(get_db),
+) -> list[FleetAssignmentResponse]:
+    stmt = select(FleetAssignment).where(FleetAssignment.organization_id == current_user.organization_id)
+    if status_filter:
+        stmt = stmt.where(FleetAssignment.status == status_filter)
+    rows = db.execute(stmt.order_by(FleetAssignment.assigned_at.desc())).scalars().all()
+    return [FleetAssignmentResponse.model_validate(a) for a in rows]
+
+
+@router.post("/assignments", response_model=FleetAssignmentResponse, status_code=status.HTTP_201_CREATED)
+def post_assignment(
+    payload: FleetAssignmentCreate,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> FleetAssignmentResponse:
+    return create_fleet_assignment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.post("/assignments/{assignment_id}/complete", response_model=FleetAssignmentResponse)
+def post_complete_assignment(
+    assignment_id: str,
+    current_user: User = Depends(require_permissions("fleet:write")),
+    db: Session = Depends(get_db),
+) -> FleetAssignmentResponse:
+    return complete_fleet_assignment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        assignment_id=assignment_id,
     )
