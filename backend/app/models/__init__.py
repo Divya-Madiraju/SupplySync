@@ -31,6 +31,7 @@ from app.models.procurement import (
     SupplierQuotation,
 )
 from app.models.product import Product, ProductCategory
+from app.models.route import Route, RouteStop
 from app.models.shipment import (
     Shipment,
     ShipmentDocument,
@@ -100,4 +101,6 @@ __all__ = [
     "Driver",
     "DriverDocument",
     "FleetAssignment",
+    "Route",
+    "RouteStop",
 ]

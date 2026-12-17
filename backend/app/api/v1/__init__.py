@@ -9,6 +9,7 @@ from app.api.v1.inventory import router as inventory_router
 from app.api.v1.organizations import router as organizations_router
 from app.api.v1.procurement import router as procurement_router
 from app.api.v1.products import router as products_router
+from app.api.v1.routes import router as routes_router
 from app.api.v1.shipments import router as shipments_router
 from app.api.v1.suppliers import router as suppliers_router
 from app.api.v1.transportation import router as transportation_router
@@ -26,3 +27,4 @@ api_v1_router.include_router(inventory_router, tags=["Inventory Control"])
 api_v1_router.include_router(shipments_router, tags=["Shipment Management"])
 api_v1_router.include_router(transportation_router, tags=["Transportation Management"])
 api_v1_router.include_router(fleet_router, tags=["Fleet Management"])
+api_v1_router.include_router(routes_router, tags=["Route Planning"])
