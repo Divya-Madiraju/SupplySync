@@ -22,6 +22,7 @@ from app.models.procurement import (
     SupplierQuotation,
 )
 from app.models.product import Product, ProductCategory
+from app.models.shipment import Shipment, ShipmentDocument, ShipmentItem
 from app.models.supplier import (
     Supplier,
     SupplierContact,
@@ -67,4 +68,7 @@ __all__ = [
     "StockMovement",
     "InventoryTransfer",
     "WarehouseTask",
+    "Shipment",
+    "ShipmentItem",
+    "ShipmentDocument",
 ]

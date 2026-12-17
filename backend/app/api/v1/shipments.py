@@ -1,0 +1,158 @@
+"""Shipment Management REST API routes."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.pagination import PaginatedResponse, PaginationParams
+from app.core.security import require_permissions
+from app.models.auth import User
+from app.schemas.shipment import (
+    ShipmentCancelRequest,
+    ShipmentCreate,
+    ShipmentDocumentCreate,
+    ShipmentDocumentResponse,
+    ShipmentFromSourceRequest,
+    ShipmentResponse,
+    ShipmentUpdate,
+)
+from app.services.shipment_service import (
+    add_shipment_document,
+    cancel_shipment,
+    create_shipment,
+    create_shipment_from_goods_receipt,
+    create_shipment_from_purchase_order,
+    get_shipment,
+    list_shipments,
+    update_shipment,
+)
+
+router = APIRouter(prefix="/shipments")
+
+
+@router.get("", response_model=PaginatedResponse[ShipmentResponse])
+def get_shipments(
+    status_filter: str | None = Query(default=None, alias="status"),
+    priority: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    pagination: PaginationParams = Depends(),
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[ShipmentResponse]:
+    rows, meta = list_shipments(
+        db,
+        organization_id=current_user.organization_id,
+        pagination=pagination,
+        status_filter=status_filter,
+        priority=priority,
+        search=search,
+    )
+    return PaginatedResponse[ShipmentResponse](
+        items=[ShipmentResponse.model_validate(s) for s in rows],
+        meta=meta,
+    )
+
+
+@router.post("", response_model=ShipmentResponse, status_code=status.HTTP_201_CREATED)
+def post_shipment(
+    payload: ShipmentCreate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentResponse:
+    return create_shipment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.post("/from-purchase-order/{po_id}", response_model=ShipmentResponse, status_code=status.HTTP_201_CREATED)
+def post_shipment_from_po(
+    po_id: str,
+    payload: ShipmentFromSourceRequest,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentResponse:
+    return create_shipment_from_purchase_order(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        po_id=po_id,
+        payload=payload,
+    )
+
+
+@router.post("/from-goods-receipt/{grn_id}", response_model=ShipmentResponse, status_code=status.HTTP_201_CREATED)
+def post_shipment_from_grn(
+    grn_id: str,
+    payload: ShipmentFromSourceRequest,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentResponse:
+    return create_shipment_from_goods_receipt(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        grn_id=grn_id,
+        payload=payload,
+    )
+
+
+@router.get("/{shipment_id}", response_model=ShipmentResponse)
+def get_shipment_detail(
+    shipment_id: str,
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> ShipmentResponse:
+    return get_shipment(db, organization_id=current_user.organization_id, shipment_id=shipment_id)
+
+
+@router.patch("/{shipment_id}", response_model=ShipmentResponse)
+def patch_shipment(
+    shipment_id: str,
+    payload: ShipmentUpdate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentResponse:
+    return update_shipment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        shipment_id=shipment_id,
+        payload=payload,
+    )
+
+
+@router.post("/{shipment_id}/cancel", response_model=ShipmentResponse)
+def post_cancel_shipment(
+    shipment_id: str,
+    payload: ShipmentCancelRequest,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentResponse:
+    return cancel_shipment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        shipment_id=shipment_id,
+        reason=payload.reason,
+    )
+
+
+@router.post("/{shipment_id}/documents", response_model=ShipmentDocumentResponse, status_code=status.HTTP_201_CREATED)
+def post_shipment_document(
+    shipment_id: str,
+    payload: ShipmentDocumentCreate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentDocumentResponse:
+    return add_shipment_document(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        shipment_id=shipment_id,
+        payload=payload,
+    )
