@@ -4,8 +4,10 @@ import { AppShell } from "./components/layout/AppShell";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AdminPage } from "./pages/AdminPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DeliveriesPage } from "./pages/DeliveriesPage";
 import { DriversPage } from "./pages/DriversPage";
 import { FleetPage } from "./pages/FleetPage";
+import { FreightManagementPage } from "./pages/FreightManagementPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
@@ -49,6 +51,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/fleet" element={<FleetPage />} />
         <Route path="/drivers" element={<DriversPage />} />
         <Route path="/routes" element={<RoutePlanningPage />} />
+        <Route path="/deliveries" element={<DeliveriesPage />} />
+        <Route path="/freight" element={<FreightManagementPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
