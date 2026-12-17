@@ -14,12 +14,22 @@ from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainEr
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.procurement import GoodsReceipt, PurchaseOrder, PurchaseOrderItem
-from app.models.shipment import Shipment, ShipmentDocument, ShipmentItem, ShipmentTrackingEvent
+from app.models.shipment import (
+    Shipment,
+    ShipmentDocument,
+    ShipmentException,
+    ShipmentItem,
+    ShipmentMilestone,
+    ShipmentTrackingEvent,
+)
 from app.models.warehouse_inventory import Warehouse
 from app.schemas.shipment import (
     ShipmentCreate,
     ShipmentDocumentCreate,
+    ShipmentExceptionCreate,
     ShipmentFromSourceRequest,
+    ShipmentMilestoneCreate,
+    ShipmentMilestoneUpdate,
     ShipmentTrackingSummaryResponse,
     ShipmentUpdate,
     SimulateGpsRequest,
@@ -571,3 +581,191 @@ def list_delayed_shipments(db: Session, *, organization_id: str) -> list[Shipmen
         if s.status == "delayed" or (exp and est and est > exp) or (exp and s.status != "delivered" and now > exp):
             delayed.append(s)
     return delayed
+
+
+def add_shipment_milestone(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    shipment_id: str,
+    payload: ShipmentMilestoneCreate,
+) -> ShipmentMilestone:
+    shipment = get_shipment(db, organization_id=organization_id, shipment_id=shipment_id)
+    milestone = ShipmentMilestone(
+        organization_id=organization_id,
+        shipment_id=shipment.id,
+        sequence_order=payload.sequence_order,
+        milestone_name=payload.milestone_name.strip(),
+        milestone_type=payload.milestone_type,
+        location_name=payload.location_name,
+        planned_at=payload.planned_at,
+        notes=payload.notes,
+    )
+    db.add(milestone)
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="shipment.milestone_created",
+        entity_type="shipment_milestone",
+        entity_id=milestone.id,
+    )
+    db.commit()
+    db.refresh(milestone)
+    return milestone
+
+
+def list_shipment_milestones(
+    db: Session, *, organization_id: str, shipment_id: str
+) -> list[ShipmentMilestone]:
+    get_shipment(db, organization_id=organization_id, shipment_id=shipment_id)
+    return list(
+        db.execute(
+            select(ShipmentMilestone)
+            .where(
+                ShipmentMilestone.organization_id == organization_id,
+                ShipmentMilestone.shipment_id == shipment_id,
+            )
+            .order_by(ShipmentMilestone.sequence_order.asc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def update_shipment_milestone(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    milestone_id: str,
+    payload: ShipmentMilestoneUpdate,
+) -> ShipmentMilestone:
+    milestone = db.execute(
+        select(ShipmentMilestone).where(
+            ShipmentMilestone.organization_id == organization_id,
+            ShipmentMilestone.id == milestone_id,
+        )
+    ).scalar_one_or_none()
+    if milestone is None:
+        raise NotFoundError("Shipment milestone not found")
+
+    actual_ts = payload.actual_at or (utc_now() if payload.status in {"completed", "delayed"} else None)
+    milestone.actual_at = actual_ts
+    resolved_status = payload.status
+    if payload.status == "completed" and milestone.planned_at and actual_ts:
+        planned = milestone.planned_at
+        if planned.tzinfo is None:
+            from datetime import timezone
+            planned = planned.replace(tzinfo=timezone.utc)
+        if actual_ts.tzinfo is None:
+            from datetime import timezone
+            actual_ts = actual_ts.replace(tzinfo=timezone.utc)
+        if actual_ts > planned:
+            resolved_status = "delayed"
+
+    milestone.status = resolved_status
+    if payload.notes is not None:
+        milestone.notes = payload.notes
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="shipment.milestone_updated",
+        entity_type="shipment_milestone",
+        entity_id=milestone.id,
+        details={"status": milestone.status},
+    )
+    db.commit()
+    db.refresh(milestone)
+    return milestone
+
+
+def report_shipment_exception(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    shipment_id: str,
+    payload: ShipmentExceptionCreate,
+) -> ShipmentException:
+    shipment = get_shipment(db, organization_id=organization_id, shipment_id=shipment_id)
+    exc = ShipmentException(
+        organization_id=organization_id,
+        shipment_id=shipment.id,
+        exception_type=payload.exception_type,
+        severity=payload.severity,
+        status="open",
+        description=payload.description.strip(),
+        reported_by_user_id=actor.id,
+    )
+    db.add(exc)
+
+    if payload.severity in {"high", "critical"} and shipment.status not in {"delivered", "cancelled"}:
+        shipment.status = "delayed"
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="shipment.exception_reported",
+        entity_type="shipment_exception",
+        entity_id=exc.id,
+        details={"type": exc.exception_type, "severity": exc.severity},
+    )
+    db.commit()
+    db.refresh(exc)
+    return exc
+
+
+def list_shipment_exceptions(
+    db: Session, *, organization_id: str, shipment_id: str
+) -> list[ShipmentException]:
+    get_shipment(db, organization_id=organization_id, shipment_id=shipment_id)
+    return list(
+        db.execute(
+            select(ShipmentException)
+            .where(
+                ShipmentException.organization_id == organization_id,
+                ShipmentException.shipment_id == shipment_id,
+            )
+            .order_by(ShipmentException.reported_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def resolve_shipment_exception(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    exception_id: str,
+    resolution_notes: str,
+) -> ShipmentException:
+    exc = db.execute(
+        select(ShipmentException).where(
+            ShipmentException.organization_id == organization_id,
+            ShipmentException.id == exception_id,
+        )
+    ).scalar_one_or_none()
+    if exc is None:
+        raise NotFoundError("Shipment exception not found")
+
+    exc.status = "resolved"
+    exc.resolved_at = utc_now()
+    exc.resolution_notes = resolution_notes.strip()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="shipment.exception_resolved",
+        entity_type="shipment_exception",
+        entity_id=exc.id,
+    )
+    db.commit()
+    db.refresh(exc)
+    return exc

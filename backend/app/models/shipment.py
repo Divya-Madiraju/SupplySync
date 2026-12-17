@@ -81,6 +81,12 @@ class Shipment(Base, TimestampMixin, TenantMixin):
     tracking_events: Mapped[list["ShipmentTrackingEvent"]] = relationship(
         back_populates="shipment", cascade="all, delete-orphan", order_by="ShipmentTrackingEvent.event_timestamp"
     )
+    milestones: Mapped[list["ShipmentMilestone"]] = relationship(
+        back_populates="shipment", cascade="all, delete-orphan", order_by="ShipmentMilestone.sequence_order"
+    )
+    exceptions: Mapped[list["ShipmentException"]] = relationship(
+        back_populates="shipment", cascade="all, delete-orphan"
+    )
 
 
 class ShipmentItem(Base, TimestampMixin, TenantMixin):
@@ -158,3 +164,47 @@ class ShipmentTrackingEvent(Base, TenantMixin):
     )
 
     shipment: Mapped["Shipment"] = relationship(back_populates="tracking_events")
+
+
+class ShipmentMilestone(Base, TimestampMixin, TenantMixin):
+    """Planned vs. actual operational milestone for a shipment."""
+
+    __tablename__ = "shipment_milestones"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    shipment_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sequence_order: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    milestone_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    milestone_type: Mapped[str] = mapped_column(String(32), nullable=False, default="checkpoint")
+    location_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    planned_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    actual_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    shipment: Mapped["Shipment"] = relationship(back_populates="milestones")
+
+
+class ShipmentException(Base, TimestampMixin, TenantMixin):
+    """Operational exception or disruption reported against a shipment."""
+
+    __tablename__ = "shipment_exceptions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    shipment_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    exception_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="medium")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    resolution_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reported_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    shipment: Mapped["Shipment"] = relationship(back_populates="exceptions")
