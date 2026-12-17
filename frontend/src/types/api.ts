@@ -224,3 +224,65 @@ export interface ProcurementSummary {
   total_invoiced_amount: string;
   pending_requisitions: number;
 }
+
+export interface Warehouse {
+  id: string;
+  organization_id: string;
+  code: string;
+  name: string;
+  region: string;
+  country: string;
+  city?: string | null;
+  total_capacity_units: number;
+  occupied_units: number;
+  supports_cold_chain: boolean;
+  is_active: boolean;
+  utilization_pct: number;
+  created_at: string;
+}
+
+export interface StorageBin {
+  id: string;
+  warehouse_id: string;
+  bin_code: string;
+  zone: string;
+  bin_type: string;
+  capacity_units: number;
+  occupied_units: number;
+}
+
+export interface WarehouseTask {
+  id: string;
+  warehouse_id: string;
+  task_type: string;
+  reference_code: string;
+  priority: string;
+  status: string;
+  created_at: string;
+}
+
+export interface InventoryItem {
+  id: string;
+  warehouse_id: string;
+  bin_id?: string | null;
+  product_id: string;
+  lot_number?: string | null;
+  expiry_date?: string | null;
+  quantity_on_hand: number;
+  quantity_reserved: number;
+  quantity_available: number;
+  reorder_point: number;
+  safety_stock: number;
+  unit_cost: string;
+  stock_status: string;
+  updated_at: string;
+}
+
+export interface InventoryValuationSummary {
+  total_skus_stocked: number;
+  total_units_on_hand: number;
+  total_inventory_value: string;
+  low_stock_count: number;
+  out_of_stock_count: number;
+  overstock_count: number;
+}
