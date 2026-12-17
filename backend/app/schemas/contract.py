@@ -125,6 +125,14 @@ class ContractResponse(BaseModel):
     updated_at: datetime
 
 
+class ContractApprovalDecision(BaseModel):
+    decision_notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class ContractRejectRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class ContractDetailResponse(ContractResponse):
     versions: list[ContractVersionResponse] = []
     documents: list[ContractDocumentResponse] = []
