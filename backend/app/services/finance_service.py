@@ -1,0 +1,218 @@
+"""Service layer for Supply Chain Financial Management (Payables, Payments, Schedules)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from uuid import uuid4
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import NotFoundError
+from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
+from app.models.auth import User
+from app.models.finance import PaymentSchedule, VendorPayment
+from app.models.freight import FreightInvoice
+from app.models.procurement import PurchaseInvoice
+from app.models.supplier import Supplier
+from app.schemas.finance import (
+    PayablesSummaryResponse,
+    PaymentScheduleCreate,
+    VendorPaymentCreate,
+)
+from app.services.auth_service import record_audit_event
+
+
+def _validate_finance_refs(
+    db: Session,
+    *,
+    organization_id: str,
+    supplier_id: str | None,
+    purchase_invoice_id: str | None,
+    freight_invoice_id: str | None,
+) -> None:
+    if supplier_id:
+        sup = db.execute(
+            select(Supplier).where(Supplier.organization_id == organization_id, Supplier.id == supplier_id)
+        ).scalar_one_or_none()
+        if sup is None:
+            raise NotFoundError("Supplier not found", details={"supplier_id": supplier_id})
+    if purchase_invoice_id:
+        pinv = db.execute(
+            select(PurchaseInvoice).where(
+                PurchaseInvoice.organization_id == organization_id,
+                PurchaseInvoice.id == purchase_invoice_id,
+            )
+        ).scalar_one_or_none()
+        if pinv is None:
+            raise NotFoundError(
+                "Purchase invoice not found", details={"purchase_invoice_id": purchase_invoice_id}
+            )
+    if freight_invoice_id:
+        finv = db.execute(
+            select(FreightInvoice).where(
+                FreightInvoice.organization_id == organization_id,
+                FreightInvoice.id == freight_invoice_id,
+            )
+        ).scalar_one_or_none()
+        if finv is None:
+            raise NotFoundError(
+                "Freight invoice not found", details={"freight_invoice_id": freight_invoice_id}
+            )
+
+
+def get_payables_summary(db: Session, *, organization_id: str) -> PayablesSummaryResponse:
+    p_invs = (
+        db.execute(
+            select(PurchaseInvoice).where(
+                PurchaseInvoice.organization_id == organization_id,
+                PurchaseInvoice.status != "paid",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    f_invs = (
+        db.execute(
+            select(FreightInvoice).where(
+                FreightInvoice.organization_id == organization_id,
+                FreightInvoice.paid_at.is_(None),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    payments = (
+        db.execute(select(VendorPayment).where(VendorPayment.organization_id == organization_id))
+        .scalars()
+        .all()
+    )
+
+    p_amt = sum((i.amount for i in p_invs), Decimal("0.00"))
+    f_amt = sum((i.billed_amount for i in f_invs), Decimal("0.00"))
+    pending_p = [p for p in payments if p.status in ("scheduled", "pending_approval", "approved")]
+    paid_p = [p for p in payments if p.status == "paid"]
+
+    return PayablesSummaryResponse(
+        outstanding_purchase_invoices=len(p_invs),
+        outstanding_purchase_amount=p_amt,
+        outstanding_freight_invoices=len(f_invs),
+        outstanding_freight_amount=f_amt,
+        pending_payments_count=len(pending_p),
+        pending_payments_amount=sum((p.amount for p in pending_p), Decimal("0.00")),
+        paid_payments_total=sum((p.amount for p in paid_p), Decimal("0.00")),
+        total_outstanding_payables=p_amt + f_amt,
+    )
+
+
+def list_vendor_payments(
+    db: Session,
+    *,
+    organization_id: str,
+    pagination: PaginationParams,
+    status_filter: str | None = None,
+) -> tuple[list[VendorPayment], PaginationMeta]:
+    stmt = select(VendorPayment).where(VendorPayment.organization_id == organization_id)
+    if status_filter:
+        stmt = stmt.where(VendorPayment.status == status_filter)
+    stmt = stmt.order_by(VendorPayment.scheduled_date.desc(), VendorPayment.created_at.desc())
+    return paginate_select(db, stmt, pagination)
+
+
+def create_vendor_payment(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: VendorPaymentCreate,
+) -> VendorPayment:
+    _validate_finance_refs(
+        db,
+        organization_id=organization_id,
+        supplier_id=payload.supplier_id,
+        purchase_invoice_id=payload.purchase_invoice_id,
+        freight_invoice_id=payload.freight_invoice_id,
+    )
+    payment = VendorPayment(
+        organization_id=organization_id,
+        payment_number=f"PAY-{uuid4().hex[:8].upper()}",
+        supplier_id=payload.supplier_id,
+        purchase_invoice_id=payload.purchase_invoice_id,
+        freight_invoice_id=payload.freight_invoice_id,
+        amount=payload.amount,
+        currency=payload.currency.upper(),
+        payment_method=payload.payment_method,
+        scheduled_date=payload.scheduled_date,
+        status="pending_approval",
+        notes=payload.notes,
+    )
+    db.add(payment)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="finance.payment_created",
+        entity_type="vendor_payment",
+        entity_id=payment.id,
+    )
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+def list_payment_schedules(
+    db: Session, *, organization_id: str
+) -> list[PaymentSchedule]:
+    return (
+        db.execute(
+            select(PaymentSchedule)
+            .where(PaymentSchedule.organization_id == organization_id)
+            .order_by(PaymentSchedule.next_due_date.asc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def create_payment_schedule(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: PaymentScheduleCreate,
+) -> PaymentSchedule:
+    _validate_finance_refs(
+        db,
+        organization_id=organization_id,
+        supplier_id=payload.supplier_id,
+        purchase_invoice_id=payload.purchase_invoice_id,
+        freight_invoice_id=payload.freight_invoice_id,
+    )
+    sched = PaymentSchedule(
+        organization_id=organization_id,
+        schedule_name=payload.schedule_name,
+        supplier_id=payload.supplier_id,
+        purchase_invoice_id=payload.purchase_invoice_id,
+        freight_invoice_id=payload.freight_invoice_id,
+        total_amount=payload.total_amount,
+        installment_count=payload.installment_count,
+        frequency=payload.frequency,
+        next_due_date=payload.next_due_date,
+        currency=payload.currency.upper(),
+        status="active",
+        notes=payload.notes,
+    )
+    db.add(sched)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="finance.schedule_created",
+        entity_type="payment_schedule",
+        entity_id=sched.id,
+    )
+    db.commit()
+    db.refresh(sched)
+    return sched

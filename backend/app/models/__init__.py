@@ -19,6 +19,7 @@ from app.models.compliance import (
     SupplierCertification,
     SupplierComplianceProfile,
 )
+from app.models.finance import PaymentSchedule, VendorPayment
 from app.models.contract import (
     ContractAuditEvent,
     ContractDocument,
@@ -135,6 +136,8 @@ __all__ = [
     "CustomsDeclaration",
     "TradeDocument",
     "TradeComplianceCheck",
+    "VendorPayment",
+    "PaymentSchedule",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",
