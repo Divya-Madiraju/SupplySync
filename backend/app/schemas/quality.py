@@ -117,3 +117,27 @@ class QualityInspectionResponse(BaseModel):
     checklist_items: list[ChecklistItemResponse] = []
     defects: list[QualityDefectResponse] = []
     created_at: datetime
+
+
+class SupplierQualityScorecard(BaseModel):
+    supplier_id: str
+    supplier_name: str
+    total_inspections: int
+    total_inspected_units: int
+    total_rejected_units: int
+    defect_rate_pct: Decimal
+    average_quality_score: Decimal
+    open_defects: int
+    critical_defects: int
+
+
+class QualityAuditReport(BaseModel):
+    total_inspections: int
+    accepted_inspections: int
+    partially_accepted_inspections: int
+    rejected_inspections: int
+    overall_acceptance_rate_pct: Decimal
+    total_defects: int
+    open_defects: int
+    critical_defects: int
+    defects_by_category: dict[str, int]

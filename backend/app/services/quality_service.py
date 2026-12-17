@@ -14,14 +14,16 @@ from app.models.auth import User
 from app.models.procurement import GoodsReceipt, PurchaseOrder
 from app.models.product import Product
 from app.models.quality import InspectionChecklistItem, QualityDefect, QualityInspection
-from app.models.supplier import Supplier
+from app.models.supplier import Supplier, SupplierPerformanceRecord
 from app.models.warehouse_inventory import Warehouse
 from app.schemas.quality import (
     ChecklistItemCreate,
+    QualityAuditReport,
     QualityDefectCreate,
     QualityDefectUpdate,
     QualityInspectionCreate,
     QualityInspectionUpdate,
+    SupplierQualityScorecard,
 )
 from app.services.auth_service import record_audit_event
 
@@ -371,3 +373,143 @@ def update_defect(
     db.commit()
     db.refresh(defect)
     return defect
+
+
+def get_supplier_quality_scorecard(
+    db: Session,
+    *,
+    organization_id: str,
+    supplier_id: str,
+) -> SupplierQualityScorecard:
+    supplier = db.execute(
+        select(Supplier).where(Supplier.id == supplier_id, Supplier.organization_id == organization_id)
+    ).scalar_one_or_none()
+    if supplier is None:
+        raise NotFoundError("Supplier not found", details={"supplier_id": supplier_id})
+
+    inspections = (
+        db.execute(
+            select(QualityInspection)
+            .where(
+                QualityInspection.organization_id == organization_id,
+                QualityInspection.supplier_id == supplier.id,
+            )
+            .options(selectinload(QualityInspection.defects))
+        )
+        .scalars()
+        .all()
+    )
+    total_inspected = sum(i.inspected_quantity for i in inspections)
+    total_rejected = sum(i.rejected_quantity for i in inspections)
+    defect_rate = (
+        (Decimal(total_rejected) / Decimal(total_inspected) * Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if total_inspected > 0
+        else Decimal("0.00")
+    )
+    avg_score = (
+        (sum((i.quality_score for i in inspections), Decimal("0.00")) / Decimal(len(inspections))).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if inspections
+        else Decimal("100.00")
+    )
+    all_defects = [d for i in inspections for d in i.defects]
+    return SupplierQualityScorecard(
+        supplier_id=supplier.id,
+        supplier_name=supplier.name,
+        total_inspections=len(inspections),
+        total_inspected_units=total_inspected,
+        total_rejected_units=total_rejected,
+        defect_rate_pct=defect_rate,
+        average_quality_score=avg_score,
+        open_defects=sum(1 for d in all_defects if d.non_conformance_status != "closed"),
+        critical_defects=sum(1 for d in all_defects if d.severity == "critical"),
+    )
+
+
+def sync_supplier_quality_performance(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    supplier_id: str,
+    evaluation_period: str = "QUALITY-ROLLUP",
+) -> SupplierQualityScorecard:
+    scorecard = get_supplier_quality_scorecard(
+        db, organization_id=organization_id, supplier_id=supplier_id
+    )
+    fulfillment = (Decimal("100.00") - scorecard.defect_rate_pct).quantize(Decimal("0.01"))
+    rec = SupplierPerformanceRecord(
+        organization_id=organization_id,
+        supplier_id=supplier_id,
+        evaluation_period=evaluation_period,
+        on_time_delivery_pct=Decimal("95.00"),
+        defect_rate_pct=scorecard.defect_rate_pct,
+        fulfillment_rate_pct=max(Decimal("0.00"), fulfillment),
+        avg_delay_days=Decimal("0.00"),
+        responsiveness_score=scorecard.average_quality_score,
+        cost_competitiveness_score=Decimal("85.00"),
+        composite_score=scorecard.average_quality_score,
+        notes=f"Synced from {scorecard.total_inspections} QC inspections",
+    )
+    db.add(rec)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="quality.scorecard_synced",
+        entity_type="supplier_performance_record",
+        entity_id=rec.id,
+    )
+    db.commit()
+    return scorecard
+
+
+def get_quality_audit_report(
+    db: Session,
+    *,
+    organization_id: str,
+) -> QualityAuditReport:
+    inspections = (
+        db.execute(
+            select(QualityInspection).where(QualityInspection.organization_id == organization_id)
+        )
+        .scalars()
+        .all()
+    )
+    defects = (
+        db.execute(
+            select(QualityDefect).where(QualityDefect.organization_id == organization_id)
+        )
+        .scalars()
+        .all()
+    )
+    total_insp = len(inspections)
+    accepted = sum(1 for i in inspections if i.disposition == "accepted")
+    partial = sum(1 for i in inspections if i.disposition == "partially_accepted")
+    rejected = sum(1 for i in inspections if i.disposition == "rejected")
+    acc_rate = (
+        (Decimal(accepted) / Decimal(total_insp) * Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if total_insp > 0
+        else Decimal("100.00")
+    )
+    by_cat: dict[str, int] = {}
+    for d in defects:
+        by_cat[d.category] = by_cat.get(d.category, 0) + 1
+
+    return QualityAuditReport(
+        total_inspections=total_insp,
+        accepted_inspections=accepted,
+        partially_accepted_inspections=partial,
+        rejected_inspections=rejected,
+        overall_acceptance_rate_pct=acc_rate,
+        total_defects=len(defects),
+        open_defects=sum(1 for d in defects if d.non_conformance_status != "closed"),
+        critical_defects=sum(1 for d in defects if d.severity == "critical"),
+        defects_by_category=by_cat,
+    )

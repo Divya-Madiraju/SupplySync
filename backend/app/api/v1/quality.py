@@ -12,20 +12,25 @@ from app.models.auth import User
 from app.schemas.quality import (
     ChecklistItemCreate,
     ChecklistItemResponse,
+    QualityAuditReport,
     QualityDefectCreate,
     QualityDefectResponse,
     QualityDefectUpdate,
     QualityInspectionCreate,
     QualityInspectionResponse,
     QualityInspectionUpdate,
+    SupplierQualityScorecard,
 )
 from app.services.quality_service import (
     add_checklist_item,
     create_inspection,
     get_inspection,
+    get_quality_audit_report,
+    get_supplier_quality_scorecard,
     list_defects,
     list_inspections,
     record_quality_defect,
+    sync_supplier_quality_performance,
     update_defect,
     update_inspection,
 )
@@ -171,3 +176,40 @@ def patch_defect(
         defect_id=defect_id,
         payload=payload,
     )
+
+
+@router.get("/suppliers/{supplier_id}/scorecard", response_model=SupplierQualityScorecard)
+def get_supplier_scorecard(
+    supplier_id: str,
+    current_user: User = Depends(require_permissions("quality:read")),
+    db: Session = Depends(get_db),
+) -> SupplierQualityScorecard:
+    return get_supplier_quality_scorecard(
+        db,
+        organization_id=current_user.organization_id,
+        supplier_id=supplier_id,
+    )
+
+
+@router.post("/suppliers/{supplier_id}/sync-scorecard", response_model=SupplierQualityScorecard)
+def post_sync_supplier_scorecard(
+    supplier_id: str,
+    evaluation_period: str = Query(default="QUALITY-ROLLUP"),
+    current_user: User = Depends(require_permissions("quality:write")),
+    db: Session = Depends(get_db),
+) -> SupplierQualityScorecard:
+    return sync_supplier_quality_performance(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        supplier_id=supplier_id,
+        evaluation_period=evaluation_period,
+    )
+
+
+@router.get("/audit-report", response_model=QualityAuditReport)
+def get_audit_report(
+    current_user: User = Depends(require_permissions("quality:read")),
+    db: Session = Depends(get_db),
+) -> QualityAuditReport:
+    return get_quality_audit_report(db, organization_id=current_user.organization_id)
