@@ -313,3 +313,63 @@ export interface ReverseLogisticsAnalytics {
   return_rate_by_reason: Record<string, number>;
   dispositions: Record<string, number>;
 }
+
+export interface CustomsMilestone {
+  id: string;
+  trade_shipment_id: string;
+  milestone_code: string;
+  location?: string | null;
+  status: string;
+  occurred_at: string;
+  notes?: string | null;
+}
+
+export interface TradeShipment {
+  id: string;
+  organization_id: string;
+  trade_number: string;
+  direction: string;
+  origin_country: string;
+  destination_country: string;
+  port_of_loading?: string | null;
+  port_of_discharge?: string | null;
+  incoterm: string;
+  hs_code?: string | null;
+  declared_value: string;
+  duty_rate_percent: string;
+  estimated_duty_amount: string;
+  other_charges_amount: string;
+  currency: string;
+  customs_status: string;
+  broker_name?: string | null;
+  milestones: CustomsMilestone[];
+  created_at: string;
+}
+
+export interface TradeDocument {
+  id: string;
+  trade_shipment_id: string;
+  document_type: string;
+  document_number: string;
+  issuer_name?: string | null;
+  issue_date?: string | null;
+  file_uri?: string | null;
+  verified: boolean;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface TradeAnalytics {
+  total_shipments: number;
+  import_count: number;
+  export_count: number;
+  cleared_count: number;
+  inspection_hold_count: number;
+  pending_count: number;
+  total_declared_value: string;
+  total_estimated_duty: string;
+  total_other_charges: string;
+  total_landed_charges: string;
+  clearance_source_note: string;
+  corridors: Record<string, number>;
+}

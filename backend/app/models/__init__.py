@@ -80,6 +80,7 @@ from app.models.supplier import (
 from app.models.trade import (
     CustomsDeclaration,
     CustomsMilestone,
+    TradeComplianceCheck,
     TradeDocument,
     TradeShipmentRecord,
 )
@@ -133,6 +134,7 @@ __all__ = [
     "CustomsMilestone",
     "CustomsDeclaration",
     "TradeDocument",
+    "TradeComplianceCheck",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",

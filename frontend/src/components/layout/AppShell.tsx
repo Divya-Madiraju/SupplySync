@@ -7,6 +7,7 @@ import {
   ClipboardList,
   DollarSign,
   FileText,
+  Globe,
   LayoutDashboard,
   LogOut,
   MapPinned,
@@ -67,6 +68,8 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { to: "/freight", label: "Freight & Audit", icon: DollarSign, permission: "freight:read" },
       { to: "/returns", label: "Returns (RMA)", icon: RotateCcw, permission: "returns:read" },
       { to: "/reverse-logistics", label: "Reverse Logistics", icon: RefreshCw, permission: "returns:read" },
+      { to: "/import-export", label: "Import / Export", icon: Globe, permission: "trade:read" },
+      { to: "/trade-documents", label: "Trade Documents", icon: FileText, permission: "trade:read" },
     ],
   },
   {

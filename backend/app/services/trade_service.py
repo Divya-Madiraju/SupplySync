@@ -17,6 +17,7 @@ from app.models.supplier import Supplier
 from app.models.trade import (
     CustomsDeclaration,
     CustomsMilestone,
+    TradeComplianceCheck,
     TradeDocument,
     TradeShipmentRecord,
 )
@@ -25,6 +26,7 @@ from app.schemas.trade import (
     CustomsMilestoneCreate,
     InternationalSupplierSummary,
     TradeAnalyticsResponse,
+    TradeComplianceCheckCreate,
     TradeDocumentCreate,
     TradeShipmentCreate,
     TradeStatusUpdate,
@@ -452,6 +454,59 @@ def add_trade_document(
     return doc
 
 
+def list_trade_compliance_checks(
+    db: Session, *, organization_id: str, trade_id: str
+) -> list[TradeComplianceCheck]:
+    get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    return (
+        db.execute(
+            select(TradeComplianceCheck)
+            .where(
+                TradeComplianceCheck.organization_id == organization_id,
+                TradeComplianceCheck.trade_shipment_id == trade_id,
+            )
+            .order_by(TradeComplianceCheck.checked_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def run_trade_compliance_check(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    trade_id: str,
+    payload: TradeComplianceCheckCreate,
+) -> TradeComplianceCheck:
+    trade = get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    check = TradeComplianceCheck(
+        organization_id=organization_id,
+        trade_shipment_id=trade.id,
+        checked_by_user_id=actor.id,
+        screening_type=payload.screening_type,
+        jurisdiction=payload.jurisdiction,
+        result=payload.result,
+        notes=payload.notes,
+    )
+    db.add(check)
+    if payload.result == "blocked":
+        trade.customs_status = "inspection_hold"
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="trade.compliance_screened",
+        entity_type="trade_compliance_check",
+        entity_id=check.id,
+    )
+    db.commit()
+    db.refresh(check)
+    return check
+
+
 def verify_trade_document(
     db: Session, *, organization_id: str, actor: User, doc_id: str
 ) -> TradeDocument:
@@ -475,3 +530,56 @@ def verify_trade_document(
     db.commit()
     db.refresh(doc)
     return doc
+
+
+def list_trade_compliance_checks(
+    db: Session, *, organization_id: str, trade_id: str
+) -> list[TradeComplianceCheck]:
+    get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    return (
+        db.execute(
+            select(TradeComplianceCheck)
+            .where(
+                TradeComplianceCheck.organization_id == organization_id,
+                TradeComplianceCheck.trade_shipment_id == trade_id,
+            )
+            .order_by(TradeComplianceCheck.checked_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def run_trade_compliance_check(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    trade_id: str,
+    payload: TradeComplianceCheckCreate,
+) -> TradeComplianceCheck:
+    trade = get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    check = TradeComplianceCheck(
+        organization_id=organization_id,
+        trade_shipment_id=trade.id,
+        checked_by_user_id=actor.id,
+        screening_type=payload.screening_type,
+        jurisdiction=payload.jurisdiction,
+        result=payload.result,
+        notes=payload.notes,
+    )
+    db.add(check)
+    if payload.result == "blocked":
+        trade.customs_status = "inspection_hold"
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="trade.compliance_screened",
+        entity_type="trade_compliance_check",
+        entity_id=check.id,
+    )
+    db.commit()
+    db.refresh(check)
+    return check

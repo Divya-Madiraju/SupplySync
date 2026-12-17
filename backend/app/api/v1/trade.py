@@ -15,6 +15,8 @@ from app.schemas.trade import (
     CustomsMilestoneCreate,
     InternationalSupplierSummary,
     TradeAnalyticsResponse,
+    TradeComplianceCheckCreate,
+    TradeComplianceCheckResponse,
     TradeDocumentCreate,
     TradeDocumentResponse,
     TradeShipmentCreate,
@@ -30,8 +32,10 @@ from app.services.trade_service import (
     get_trade_shipment,
     list_customs_declarations,
     list_international_suppliers,
+    list_trade_compliance_checks,
     list_trade_documents,
     list_trade_shipments,
+    run_trade_compliance_check,
     update_customs_status,
     verify_trade_document,
 )
@@ -273,4 +277,38 @@ def post_verify_trade_doc(
 ) -> TradeDocumentResponse:
     return verify_trade_document(
         db, organization_id=current_user.organization_id, actor=current_user, doc_id=doc_id
+    )
+
+
+@router.get("/shipments/{trade_id}/compliance-checks", response_model=list[TradeComplianceCheckResponse])
+def get_trade_compliance_checks(
+    trade_id: str,
+    current_user: User = Depends(require_permissions("trade:read")),
+    db: Session = Depends(get_db),
+) -> list[TradeComplianceCheckResponse]:
+    return [
+        TradeComplianceCheckResponse.model_validate(c)
+        for c in list_trade_compliance_checks(
+            db, organization_id=current_user.organization_id, trade_id=trade_id
+        )
+    ]
+
+
+@router.post(
+    "/shipments/{trade_id}/compliance-check",
+    response_model=TradeComplianceCheckResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_trade_compliance_check(
+    trade_id: str,
+    payload: TradeComplianceCheckCreate,
+    current_user: User = Depends(require_permissions("trade:write")),
+    db: Session = Depends(get_db),
+) -> TradeComplianceCheckResponse:
+    return run_trade_compliance_check(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        trade_id=trade_id,
+        payload=payload,
     )
