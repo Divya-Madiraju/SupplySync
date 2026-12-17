@@ -4,14 +4,18 @@ import { AppShell } from "./components/layout/AppShell";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AdminPage } from "./pages/AdminPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DriversPage } from "./pages/DriversPage";
+import { FleetPage } from "./pages/FleetPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { RoutePlanningPage } from "./pages/RoutePlanningPage";
 import { ShipmentDetailsPage } from "./pages/ShipmentDetailsPage";
 import { ShipmentsPage } from "./pages/ShipmentsPage";
 import { ShipmentTrackingPage } from "./pages/ShipmentTrackingPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
+import { TransportationPage } from "./pages/TransportationPage";
 import { WarehousesPage } from "./pages/WarehousesPage";
 
 const AppRoutes: React.FC = () => {
@@ -41,6 +45,10 @@ const AppRoutes: React.FC = () => {
         <Route path="/shipments" element={<ShipmentsPage />} />
         <Route path="/shipments/:shipmentId" element={<ShipmentDetailsPage />} />
         <Route path="/tracking" element={<ShipmentTrackingPage />} />
+        <Route path="/transportation" element={<TransportationPage />} />
+        <Route path="/fleet" element={<FleetPage />} />
+        <Route path="/drivers" element={<DriversPage />} />
+        <Route path="/routes" element={<RoutePlanningPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

@@ -6,9 +6,12 @@ import {
   ClipboardList,
   LayoutDashboard,
   LogOut,
+  MapPinned,
+  Navigation,
   Package,
   ShieldCheck,
   Truck,
+  UserCheck,
   Users,
   Warehouse,
 } from "lucide-react";
@@ -45,7 +48,11 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: "Logistics & Fleet",
     items: [
       { to: "/shipments", label: "Shipments", icon: Truck, permission: "shipments:read" },
-      { to: "/tracking", label: "Shipment Tracking", icon: Truck, permission: "shipments:read" },
+      { to: "/tracking", label: "Shipment Tracking", icon: Navigation, permission: "shipments:read" },
+      { to: "/transportation", label: "Transportation", icon: Truck, permission: "fleet:read" },
+      { to: "/fleet", label: "Fleet & Dispatch", icon: Truck, permission: "fleet:read" },
+      { to: "/drivers", label: "Drivers & Compliance", icon: UserCheck, permission: "fleet:read" },
+      { to: "/routes", label: "Route Planning", icon: MapPinned, permission: "fleet:read" },
     ],
   },
   {
