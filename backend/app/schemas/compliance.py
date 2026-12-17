@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
@@ -74,4 +74,65 @@ class ComplianceProfileResponse(BaseModel):
     last_reviewed_at: Optional[datetime]
     notes: Optional[str]
     checklists: list[ComplianceChecklistResponse] = []
+    created_at: datetime
+
+
+class CertificationCreate(BaseModel):
+    supplier_id: str
+    certification_name: str = Field(min_length=2, max_length=120)
+    issuing_body: str = Field(min_length=2, max_length=140)
+    certificate_number: str = Field(min_length=2, max_length=80)
+    issued_date: date
+    expiry_date: date
+    document_url: Optional[str] = Field(default=None, max_length=500)
+
+
+class CertificationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    supplier_id: str
+    certification_name: str
+    issuing_body: str
+    certificate_number: str
+    issued_date: date
+    expiry_date: date
+    verification_status: str
+    document_url: Optional[str]
+    created_at: datetime
+
+
+class ExpiringCertificationAlert(BaseModel):
+    certification_id: str
+    supplier_id: str
+    certification_name: str
+    certificate_number: str
+    expiry_date: date
+    days_remaining: int
+
+
+class RegulatoryDocumentCreate(BaseModel):
+    supplier_id: Optional[str] = None
+    product_id: Optional[str] = None
+    document_type: str = Field(default="attestation", max_length=48)
+    jurisdiction: str = Field(default="GLOBAL", max_length=64)
+    title: str = Field(min_length=2, max_length=180)
+    file_name: str = Field(min_length=1, max_length=255)
+    file_url: Optional[str] = Field(default=None, max_length=500)
+    expiry_date: Optional[date] = None
+
+
+class RegulatoryDocumentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    supplier_id: Optional[str]
+    product_id: Optional[str]
+    document_type: str
+    jurisdiction: str
+    title: str
+    file_name: str
+    file_url: Optional[str]
+    expiry_date: Optional[date]
+    status: str
     created_at: datetime

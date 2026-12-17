@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TenantMixin, TimestampMixin, generate_uuid, utc_now
@@ -72,3 +72,42 @@ class ComplianceChecklistRecord(Base, TenantMixin):
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     profile: Mapped["SupplierComplianceProfile"] = relationship(back_populates="checklists")
+
+
+class SupplierCertification(Base, TimestampMixin, TenantMixin):
+    """Supplier compliance certification (ISO, GDP, SOC2, FairTrade, etc.) with expiry."""
+
+    __tablename__ = "supplier_certifications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    supplier_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("suppliers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    certification_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    issuing_body: Mapped[str] = mapped_column(String(140), nullable=False)
+    certificate_number: Mapped[str] = mapped_column(String(80), nullable=False)
+    issued_date: Mapped[date] = mapped_column(Date, nullable=False)
+    expiry_date: Mapped[date] = mapped_column(Date, nullable=False)
+    verification_status: Mapped[str] = mapped_column(String(24), nullable=False, default="verified")
+    document_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+
+
+class RegulatoryDocument(Base, TimestampMixin, TenantMixin):
+    """Regulatory filing, SDS, or attestation linked to a supplier or product."""
+
+    __tablename__ = "regulatory_documents"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    supplier_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    product_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    document_type: Mapped[str] = mapped_column(String(48), nullable=False, default="attestation")
+    jurisdiction: Mapped[str] = mapped_column(String(64), nullable=False, default="GLOBAL")
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    expiry_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
