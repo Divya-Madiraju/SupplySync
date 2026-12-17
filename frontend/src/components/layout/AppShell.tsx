@@ -44,6 +44,8 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { to: "/contracts", label: "Contracts", icon: FileText, permission: "contracts:read" },
       { to: "/compliance", label: "Compliance & Audits", icon: Scale, permission: "compliance:read" },
       { to: "/procurement", label: "Procurement", icon: ClipboardList, permission: "procurement:read" },
+      { to: "/finance", label: "Supply Chain Finance", icon: DollarSign, permission: "finance:read" },
+      { to: "/vendor-payments", label: "Vendor Payments", icon: DollarSign, permission: "finance:read" },
       { to: "/products", label: "Product Catalog", icon: Package, permission: "products:read" },
     ],
   },

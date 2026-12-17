@@ -11,11 +11,14 @@ from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.finance import (
     CostVarianceSummaryResponse,
+    FinancialOverviewReportResponse,
     InvoiceReconciliationResponse,
     PayablesSummaryResponse,
     PaymentExecuteRequest,
     PaymentScheduleCreate,
     PaymentScheduleResponse,
+    ProcurementBudgetResponse,
+    ProcurementBudgetUpsert,
     ReconcileRequest,
     VendorPaymentCreate,
     VendorPaymentResponse,
@@ -27,12 +30,15 @@ from app.services.finance_service import (
     create_vendor_payment,
     execute_vendor_payment,
     get_cost_variance_summary,
+    get_financial_overview_report,
     get_payables_summary,
     list_payment_schedules,
+    list_procurement_budgets,
     list_reconciliations,
     list_vendor_payments,
     reconcile_freight_invoice,
     reconcile_purchase_invoice,
+    upsert_procurement_budget,
 )
 
 router = APIRouter(prefix="/finance")
@@ -205,3 +211,36 @@ def get_variance_summary(
     db: Session = Depends(get_db),
 ) -> CostVarianceSummaryResponse:
     return get_cost_variance_summary(db, organization_id=current_user.organization_id)
+
+
+@router.get("/budgets", response_model=list[ProcurementBudgetResponse])
+def get_budgets(
+    fiscal_year: int | None = Query(default=None),
+    current_user: User = Depends(require_permissions("finance:read")),
+    db: Session = Depends(get_db),
+) -> list[ProcurementBudgetResponse]:
+    return list_procurement_budgets(
+        db, organization_id=current_user.organization_id, fiscal_year=fiscal_year
+    )
+
+
+@router.post("/budgets", response_model=ProcurementBudgetResponse, status_code=status.HTTP_201_CREATED)
+def post_budget(
+    payload: ProcurementBudgetUpsert,
+    current_user: User = Depends(require_permissions("finance:write")),
+    db: Session = Depends(get_db),
+) -> ProcurementBudgetResponse:
+    return upsert_procurement_budget(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/report", response_model=FinancialOverviewReportResponse)
+def get_finance_report(
+    current_user: User = Depends(require_permissions("finance:read")),
+    db: Session = Depends(get_db),
+) -> FinancialOverviewReportResponse:
+    return get_financial_overview_report(db, organization_id=current_user.organization_id)

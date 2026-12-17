@@ -13,14 +13,22 @@ from app.core.exceptions import NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
 from app.models.finance import InvoiceReconciliation, PaymentSchedule, VendorPayment
-from app.models.freight import FreightInvoice
-from app.models.procurement import GoodsReceipt, PurchaseInvoice, PurchaseOrder
+from app.models.freight import FreightInvoice, TransportationExpense
+from app.models.procurement import (
+    GoodsReceipt,
+    ProcurementBudget,
+    PurchaseInvoice,
+    PurchaseOrder,
+)
 from app.models.supplier import Supplier
 from app.schemas.finance import (
     CostVarianceSummaryResponse,
+    FinancialOverviewReportResponse,
     PayablesSummaryResponse,
     PaymentExecuteRequest,
     PaymentScheduleCreate,
+    ProcurementBudgetResponse,
+    ProcurementBudgetUpsert,
     VendorPaymentCreate,
 )
 from app.services.auth_service import record_audit_event
@@ -497,4 +505,126 @@ def get_cost_variance_summary(
         total_expected_amount=sum((r.expected_amount for r in rows), Decimal("0.00")),
         total_invoiced_amount=sum((r.invoiced_amount for r in rows), Decimal("0.00")),
         net_variance_amount=sum((r.variance_amount for r in rows), Decimal("0.00")),
+    )
+
+
+def _to_budget_response(b: ProcurementBudget) -> ProcurementBudgetResponse:
+    remaining = (b.allocated_amount - b.spent_amount - b.committed_amount).quantize(Decimal("0.01"))
+    util = (
+        ((b.spent_amount + b.committed_amount) / b.allocated_amount * Decimal("100")).quantize(
+            Decimal("0.01")
+        )
+        if b.allocated_amount > 0
+        else Decimal("0.00")
+    )
+    return ProcurementBudgetResponse(
+        id=b.id,
+        organization_id=b.organization_id,
+        fiscal_year=b.fiscal_year,
+        department=b.department,
+        currency=b.currency,
+        allocated_amount=b.allocated_amount,
+        committed_amount=b.committed_amount,
+        spent_amount=b.spent_amount,
+        remaining_amount=remaining,
+        utilization_percent=util,
+    )
+
+
+def list_procurement_budgets(
+    db: Session, *, organization_id: str, fiscal_year: int | None = None
+) -> list[ProcurementBudgetResponse]:
+    stmt = select(ProcurementBudget).where(
+        ProcurementBudget.organization_id == organization_id
+    )
+    if fiscal_year:
+        stmt = stmt.where(ProcurementBudget.fiscal_year == fiscal_year)
+    rows = db.execute(
+        stmt.order_by(ProcurementBudget.fiscal_year.desc(), ProcurementBudget.department.asc())
+    ).scalars().all()
+    return [_to_budget_response(b) for b in rows]
+
+
+def upsert_procurement_budget(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    payload: ProcurementBudgetUpsert,
+) -> ProcurementBudgetResponse:
+    existing = db.execute(
+        select(ProcurementBudget).where(
+            ProcurementBudget.organization_id == organization_id,
+            ProcurementBudget.fiscal_year == payload.fiscal_year,
+            ProcurementBudget.department == payload.department,
+        )
+    ).scalar_one_or_none()
+    if existing:
+        existing.allocated_amount = payload.allocated_amount
+        existing.currency = payload.currency.upper()
+        if payload.committed_amount is not None:
+            existing.committed_amount = payload.committed_amount
+        if payload.spent_amount is not None:
+            existing.spent_amount = payload.spent_amount
+        budget = existing
+    else:
+        budget = ProcurementBudget(
+            organization_id=organization_id,
+            fiscal_year=payload.fiscal_year,
+            department=payload.department,
+            currency=payload.currency.upper(),
+            allocated_amount=payload.allocated_amount,
+            committed_amount=payload.committed_amount or Decimal("0.00"),
+            spent_amount=payload.spent_amount or Decimal("0.00"),
+        )
+        db.add(budget)
+        db.flush()
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="finance.budget_upserted",
+        entity_type="procurement_budget",
+        entity_id=budget.id,
+    )
+    db.commit()
+    db.refresh(budget)
+    return _to_budget_response(budget)
+
+
+def get_financial_overview_report(
+    db: Session, *, organization_id: str
+) -> FinancialOverviewReportResponse:
+    budgets = list_procurement_budgets(db, organization_id=organization_id)
+    payables = get_payables_summary(db, organization_id=organization_id)
+    variance = get_cost_variance_summary(db, organization_id=organization_id)
+
+    po_total = db.execute(
+        select(func.coalesce(func.sum(PurchaseOrder.total_amount), Decimal("0.00"))).where(
+            PurchaseOrder.organization_id == organization_id
+        )
+    ).scalar_one()
+    texp_total = db.execute(
+        select(func.coalesce(func.sum(TransportationExpense.amount), Decimal("0.00"))).where(
+            TransportationExpense.organization_id == organization_id
+        )
+    ).scalar_one()
+    freight_total = db.execute(
+        select(func.coalesce(func.sum(FreightInvoice.billed_amount), Decimal("0.00"))).where(
+            FreightInvoice.organization_id == organization_id
+        )
+    ).scalar_one()
+
+    return FinancialOverviewReportResponse(
+        total_budget_allocated=sum((b.allocated_amount for b in budgets), Decimal("0.00")),
+        total_budget_committed=sum((b.committed_amount for b in budgets), Decimal("0.00")),
+        total_budget_spent=sum((b.spent_amount for b in budgets), Decimal("0.00")),
+        procurement_spend_total=Decimal(str(po_total)),
+        transportation_expense_total=Decimal(str(texp_total)),
+        freight_billed_total=Decimal(str(freight_total)),
+        outstanding_payables_total=payables.total_outstanding_payables,
+        paid_vendor_total=payables.paid_payments_total,
+        net_invoice_variance=variance.net_variance_amount,
+        budgets=budgets,
     )

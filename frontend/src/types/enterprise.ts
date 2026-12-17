@@ -373,3 +373,79 @@ export interface TradeAnalytics {
   clearance_source_note: string;
   corridors: Record<string, number>;
 }
+
+export interface VendorPayment {
+  id: string;
+  payment_number: string;
+  supplier_id?: string | null;
+  purchase_invoice_id?: string | null;
+  freight_invoice_id?: string | null;
+  amount: string;
+  currency: string;
+  payment_method: string;
+  scheduled_date: string;
+  paid_at?: string | null;
+  status: string;
+  reference_code?: string | null;
+  notes?: string | null;
+}
+
+export interface PaymentSchedule {
+  id: string;
+  schedule_name: string;
+  total_amount: string;
+  installment_count: number;
+  frequency: string;
+  next_due_date: string;
+  currency: string;
+  status: string;
+}
+
+export interface PayablesSummary {
+  outstanding_purchase_invoices: number;
+  outstanding_purchase_amount: string;
+  outstanding_freight_invoices: number;
+  outstanding_freight_amount: string;
+  pending_payments_count: number;
+  pending_payments_amount: string;
+  paid_payments_total: string;
+  total_outstanding_payables: string;
+}
+
+export interface InvoiceReconciliation {
+  id: string;
+  reconciliation_type: string;
+  purchase_invoice_id?: string | null;
+  freight_invoice_id?: string | null;
+  expected_amount: string;
+  invoiced_amount: string;
+  variance_amount: string;
+  match_status: string;
+  reconciled_at: string;
+  notes?: string | null;
+}
+
+export interface ProcurementBudget {
+  id: string;
+  fiscal_year: number;
+  department: string;
+  currency: string;
+  allocated_amount: string;
+  committed_amount: string;
+  spent_amount: string;
+  remaining_amount: string;
+  utilization_percent: string;
+}
+
+export interface FinancialOverviewReport {
+  total_budget_allocated: string;
+  total_budget_committed: string;
+  total_budget_spent: string;
+  procurement_spend_total: string;
+  transportation_expense_total: string;
+  freight_billed_total: string;
+  outstanding_payables_total: string;
+  paid_vendor_total: string;
+  net_invoice_variance: string;
+  budgets: ProcurementBudget[];
+}
