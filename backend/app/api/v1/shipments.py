@@ -14,7 +14,13 @@ from app.schemas.shipment import (
     ShipmentCreate,
     ShipmentDocumentCreate,
     ShipmentDocumentResponse,
+    ShipmentExceptionCreate,
+    ShipmentExceptionResolve,
+    ShipmentExceptionResponse,
     ShipmentFromSourceRequest,
+    ShipmentMilestoneCreate,
+    ShipmentMilestoneResponse,
+    ShipmentMilestoneUpdate,
     ShipmentResponse,
     ShipmentTrackingSummaryResponse,
     ShipmentUpdate,
@@ -24,6 +30,7 @@ from app.schemas.shipment import (
 )
 from app.services.shipment_service import (
     add_shipment_document,
+    add_shipment_milestone,
     cancel_shipment,
     create_shipment,
     create_shipment_from_goods_receipt,
@@ -31,10 +38,15 @@ from app.services.shipment_service import (
     get_shipment,
     get_shipment_tracking_summary,
     list_delayed_shipments,
+    list_shipment_exceptions,
+    list_shipment_milestones,
     list_shipments,
     record_tracking_event,
+    report_shipment_exception,
+    resolve_shipment_exception,
     simulate_gps_checkpoint,
     update_shipment,
+    update_shipment_milestone,
 )
 
 router = APIRouter(prefix="/shipments")
@@ -219,4 +231,96 @@ def post_simulate_gps(
         actor=current_user,
         shipment_id=shipment_id,
         payload=payload,
+    )
+
+
+@router.get("/{shipment_id}/milestones", response_model=list[ShipmentMilestoneResponse])
+def get_milestones(
+    shipment_id: str,
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> list[ShipmentMilestoneResponse]:
+    return [
+        ShipmentMilestoneResponse.model_validate(m)
+        for m in list_shipment_milestones(
+            db, organization_id=current_user.organization_id, shipment_id=shipment_id
+        )
+    ]
+
+
+@router.post("/{shipment_id}/milestones", response_model=ShipmentMilestoneResponse, status_code=status.HTTP_201_CREATED)
+def post_milestone(
+    shipment_id: str,
+    payload: ShipmentMilestoneCreate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentMilestoneResponse:
+    return add_shipment_milestone(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        shipment_id=shipment_id,
+        payload=payload,
+    )
+
+
+@router.patch("/milestones/{milestone_id}", response_model=ShipmentMilestoneResponse)
+def patch_milestone(
+    milestone_id: str,
+    payload: ShipmentMilestoneUpdate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentMilestoneResponse:
+    return update_shipment_milestone(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        milestone_id=milestone_id,
+        payload=payload,
+    )
+
+
+@router.get("/{shipment_id}/exceptions", response_model=list[ShipmentExceptionResponse])
+def get_exceptions(
+    shipment_id: str,
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> list[ShipmentExceptionResponse]:
+    return [
+        ShipmentExceptionResponse.model_validate(e)
+        for e in list_shipment_exceptions(
+            db, organization_id=current_user.organization_id, shipment_id=shipment_id
+        )
+    ]
+
+
+@router.post("/{shipment_id}/exceptions", response_model=ShipmentExceptionResponse, status_code=status.HTTP_201_CREATED)
+def post_exception(
+    shipment_id: str,
+    payload: ShipmentExceptionCreate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentExceptionResponse:
+    return report_shipment_exception(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        shipment_id=shipment_id,
+        payload=payload,
+    )
+
+
+@router.patch("/exceptions/{exception_id}/resolve", response_model=ShipmentExceptionResponse)
+def patch_resolve_exception(
+    exception_id: str,
+    payload: ShipmentExceptionResolve,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ShipmentExceptionResponse:
+    return resolve_shipment_exception(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        exception_id=exception_id,
+        resolution_notes=payload.resolution_notes,
     )

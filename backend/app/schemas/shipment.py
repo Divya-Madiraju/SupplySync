@@ -195,3 +195,62 @@ class ShipmentTrackingSummaryResponse(BaseModel):
     latest_location: Optional[str]
     contains_simulated_gps: bool
     events: list[TrackingEventResponse]
+
+
+class ShipmentMilestoneCreate(BaseModel):
+    sequence_order: int = Field(default=1, ge=1)
+    milestone_name: str = Field(min_length=2, max_length=120)
+    milestone_type: str = Field(
+        default="checkpoint",
+        pattern="^(pickup|port_departure|customs_clearance|hub_transfer|out_for_delivery|delivery|checkpoint)$",
+    )
+    location_name: Optional[str] = Field(default=None, max_length=160)
+    planned_at: Optional[datetime] = None
+    notes: Optional[str] = None
+
+
+class ShipmentMilestoneUpdate(BaseModel):
+    status: str = Field(pattern="^(pending|completed|delayed|skipped)$")
+    actual_at: Optional[datetime] = None
+    notes: Optional[str] = None
+
+
+class ShipmentMilestoneResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    shipment_id: str
+    sequence_order: int
+    milestone_name: str
+    milestone_type: str
+    location_name: Optional[str]
+    planned_at: Optional[datetime]
+    actual_at: Optional[datetime]
+    status: str
+    notes: Optional[str]
+
+
+class ShipmentExceptionCreate(BaseModel):
+    exception_type: str = Field(
+        pattern="^(weather|customs_hold|carrier_delay|damaged_cargo|documentation_issue|capacity_shortage|other)$"
+    )
+    severity: str = Field(default="medium", pattern="^(low|medium|high|critical)$")
+    description: str = Field(min_length=3, max_length=1000)
+
+
+class ShipmentExceptionResolve(BaseModel):
+    resolution_notes: str = Field(min_length=3, max_length=1000)
+
+
+class ShipmentExceptionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    shipment_id: str
+    exception_type: str
+    severity: str
+    status: str
+    reported_at: datetime
+    resolved_at: Optional[datetime]
+    description: str
+    resolution_notes: Optional[str]
