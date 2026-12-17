@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -77,6 +78,9 @@ class Shipment(Base, TimestampMixin, TenantMixin):
     documents: Mapped[list["ShipmentDocument"]] = relationship(
         back_populates="shipment", cascade="all, delete-orphan"
     )
+    tracking_events: Mapped[list["ShipmentTrackingEvent"]] = relationship(
+        back_populates="shipment", cascade="all, delete-orphan", order_by="ShipmentTrackingEvent.event_timestamp"
+    )
 
 
 class ShipmentItem(Base, TimestampMixin, TenantMixin):
@@ -123,3 +127,34 @@ class ShipmentDocument(Base, TimestampMixin, TenantMixin):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     shipment: Mapped["Shipment"] = relationship(back_populates="documents")
+
+
+class ShipmentTrackingEvent(Base, TenantMixin):
+    """Chronological shipment tracking event (manual scan or clearly flagged simulated GPS)."""
+
+    __tablename__ = "shipment_tracking_events"
+    __table_args__ = (
+        Index("ix_tracking_shipment_ts", "shipment_id", "event_timestamp"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    shipment_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    status_snapshot: Mapped[str] = mapped_column(String(32), nullable=False)
+    location_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    city: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    country: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    event_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
+    is_simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    delay_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    recorded_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    shipment: Mapped["Shipment"] = relationship(back_populates="tracking_events")
