@@ -119,3 +119,38 @@ class CostVarianceSummaryResponse(BaseModel):
     total_expected_amount: Decimal
     total_invoiced_amount: Decimal
     net_variance_amount: Decimal
+
+
+class ProcurementBudgetUpsert(BaseModel):
+    fiscal_year: int = Field(ge=2020, le=2100)
+    department: str = Field(min_length=2, max_length=80)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    allocated_amount: Decimal = Field(gt=0)
+    committed_amount: Optional[Decimal] = Field(default=None, ge=0)
+    spent_amount: Optional[Decimal] = Field(default=None, ge=0)
+
+
+class ProcurementBudgetResponse(BaseModel):
+    id: str
+    organization_id: str
+    fiscal_year: int
+    department: str
+    currency: str
+    allocated_amount: Decimal
+    committed_amount: Decimal
+    spent_amount: Decimal
+    remaining_amount: Decimal
+    utilization_percent: Decimal
+
+
+class FinancialOverviewReportResponse(BaseModel):
+    total_budget_allocated: Decimal
+    total_budget_committed: Decimal
+    total_budget_spent: Decimal
+    procurement_spend_total: Decimal
+    transportation_expense_total: Decimal
+    freight_billed_total: Decimal
+    outstanding_payables_total: Decimal
+    paid_vendor_total: Decimal
+    net_invoice_variance: Decimal
+    budgets: list[ProcurementBudgetResponse]
