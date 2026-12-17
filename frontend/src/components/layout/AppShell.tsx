@@ -44,7 +44,8 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: "Logistics & Fleet",
     items: [
-      { to: "/shipments", label: "Shipment Tracking", icon: Truck, permission: "shipments:read" },
+      { to: "/shipments", label: "Shipments", icon: Truck, permission: "shipments:read" },
+      { to: "/tracking", label: "Shipment Tracking", icon: Truck, permission: "shipments:read" },
     ],
   },
   {

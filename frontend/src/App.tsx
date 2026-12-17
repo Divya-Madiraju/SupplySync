@@ -6,9 +6,11 @@ import { AdminPage } from "./pages/AdminPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
-import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { ShipmentDetailsPage } from "./pages/ShipmentDetailsPage";
+import { ShipmentsPage } from "./pages/ShipmentsPage";
+import { ShipmentTrackingPage } from "./pages/ShipmentTrackingPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
 import { WarehousesPage } from "./pages/WarehousesPage";
 
@@ -36,15 +38,9 @@ const AppRoutes: React.FC = () => {
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/warehouses" element={<WarehousesPage />} />
         <Route path="/inventory" element={<InventoryPage />} />
-        <Route
-          path="/shipments"
-          element={
-            <ModulePlaceholderPage
-              title="Shipment Tracking"
-              description="End-to-end shipment visibility, milestones, and exception tracking"
-            />
-          }
-        />
+        <Route path="/shipments" element={<ShipmentsPage />} />
+        <Route path="/shipments/:shipmentId" element={<ShipmentDetailsPage />} />
+        <Route path="/tracking" element={<ShipmentTrackingPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
