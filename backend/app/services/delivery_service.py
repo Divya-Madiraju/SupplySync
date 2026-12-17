@@ -1,4 +1,4 @@
-"""Service layer for Delivery Scheduling, Driver Assignments, Rescheduling & Notifications."""
+"""Service layer for Delivery Scheduling, Driver Assignments, Rescheduling, Notifications & POD."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from app.core.database import utc_now
 from app.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
-from app.models.delivery import Delivery, DeliveryAssignment
+from app.models.delivery import Delivery, DeliveryAssignment, ProofOfDelivery
 from app.models.fleet import Driver, Vehicle
 from app.models.shipment import Shipment
 from app.schemas.delivery import (
@@ -19,6 +19,7 @@ from app.schemas.delivery import (
     DeliveryCreate,
     DeliveryRescheduleRequest,
     DeliveryStatusUpdate,
+    ProofOfDeliveryCreate,
 )
 from app.services.auth_service import record_audit_event
 
@@ -255,3 +256,82 @@ def notify_customer_delivery(
     )
     db.commit()
     return get_delivery(db, organization_id=organization_id, delivery_id=dlv.id)
+
+
+def record_proof_of_delivery(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    delivery_id: str,
+    payload: ProofOfDeliveryCreate,
+) -> ProofOfDelivery:
+    dlv = get_delivery(db, organization_id=organization_id, delivery_id=delivery_id)
+    existing = db.execute(
+        select(ProofOfDelivery.id).where(ProofOfDelivery.delivery_id == dlv.id)
+    ).scalar_one_or_none()
+    if existing:
+        raise ConflictError("Proof of delivery already recorded for this delivery")
+
+    units = payload.delivered_units if payload.delivered_units is not None else dlv.total_units
+    if units > dlv.total_units:
+        raise ValidationDomainError("delivered_units cannot exceed total_units")
+
+    now = utc_now()
+    pod = ProofOfDelivery(
+        organization_id=organization_id,
+        delivery_id=dlv.id,
+        signed_by_name=payload.signed_by_name.strip(),
+        signature_data=payload.signature_data,
+        photo_url=payload.photo_url,
+        delivered_at=now,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        is_simulated_gps=payload.is_simulated_gps,
+        condition_status=payload.condition_status,
+        notes=payload.notes,
+        recorded_by_user_id=actor.id,
+    )
+    db.add(pod)
+
+    dlv.delivered_units = units
+    dlv.status = "partially_delivered" if units < dlv.total_units else "delivered"
+
+    if dlv.shipment_id and dlv.status == "delivered":
+        shp = db.execute(
+            select(Shipment).where(
+                Shipment.organization_id == organization_id,
+                Shipment.id == dlv.shipment_id,
+            )
+        ).scalar_one_or_none()
+        if shp and shp.status not in {"delivered", "cancelled"}:
+            shp.status = "delivered"
+            shp.actual_delivery_at = now
+
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="delivery.pod_recorded",
+        entity_type="proof_of_delivery",
+        entity_id=dlv.id,
+        details={"signed_by": pod.signed_by_name, "condition": pod.condition_status},
+    )
+    db.commit()
+    db.refresh(pod)
+    return pod
+
+
+def get_proof_of_delivery(
+    db: Session, *, organization_id: str, delivery_id: str
+) -> ProofOfDelivery:
+    get_delivery(db, organization_id=organization_id, delivery_id=delivery_id)
+    pod = db.execute(
+        select(ProofOfDelivery).where(
+            ProofOfDelivery.organization_id == organization_id,
+            ProofOfDelivery.delivery_id == delivery_id,
+        )
+    ).scalar_one_or_none()
+    if pod is None:
+        raise NotFoundError("Proof of delivery not found")
+    return pod

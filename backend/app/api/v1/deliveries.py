@@ -15,13 +15,17 @@ from app.schemas.delivery import (
     DeliveryRescheduleRequest,
     DeliveryResponse,
     DeliveryStatusUpdate,
+    ProofOfDeliveryCreate,
+    ProofOfDeliveryResponse,
 )
 from app.services.delivery_service import (
     assign_delivery_driver,
     create_delivery,
     get_delivery,
+    get_proof_of_delivery,
     list_deliveries,
     notify_customer_delivery,
+    record_proof_of_delivery,
     reschedule_delivery,
     update_delivery_status,
 )
@@ -132,4 +136,31 @@ def post_notify_customer(
         organization_id=current_user.organization_id,
         actor=current_user,
         delivery_id=delivery_id,
+    )
+
+
+@router.get("/{delivery_id}/pod", response_model=ProofOfDeliveryResponse)
+def get_delivery_pod(
+    delivery_id: str,
+    current_user: User = Depends(require_permissions("shipments:read")),
+    db: Session = Depends(get_db),
+) -> ProofOfDeliveryResponse:
+    return get_proof_of_delivery(
+        db, organization_id=current_user.organization_id, delivery_id=delivery_id
+    )
+
+
+@router.post("/{delivery_id}/pod", response_model=ProofOfDeliveryResponse, status_code=status.HTTP_201_CREATED)
+def post_delivery_pod(
+    delivery_id: str,
+    payload: ProofOfDeliveryCreate,
+    current_user: User = Depends(require_permissions("shipments:write")),
+    db: Session = Depends(get_db),
+) -> ProofOfDeliveryResponse:
+    return record_proof_of_delivery(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        delivery_id=delivery_id,
+        payload=payload,
     )
