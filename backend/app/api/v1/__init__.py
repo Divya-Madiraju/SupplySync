@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.coldchain import router as coldchain_router
 from app.api.v1.compliance import router as compliance_router
 from app.api.v1.contracts import router as contracts_router
 from app.api.v1.deliveries import router as deliveries_router
@@ -48,3 +49,4 @@ api_v1_router.include_router(returns_router, tags=["Reverse Logistics & Returns"
 api_v1_router.include_router(trade_router, tags=["Import & Export Trade"])
 api_v1_router.include_router(finance_router, tags=["Supply Chain Finance"])
 api_v1_router.include_router(traceability_router, tags=["Product Traceability & Recalls"])
+api_v1_router.include_router(coldchain_router, tags=["Cold Chain Management"])

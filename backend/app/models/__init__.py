@@ -10,6 +10,11 @@ from app.models.auth import (
     role_permissions,
     user_roles,
 )
+from app.models.coldchain import (
+    ColdChainProfile,
+    TemperatureExcursionAlert,
+    TemperatureReading,
+)
 from app.models.compliance import (
     ComplianceChecklistRecord,
     ComplianceRule,
@@ -151,6 +156,9 @@ __all__ = [
     "ProductRecall",
     "RecallBatchImpact",
     "RecallNotification",
+    "ColdChainProfile",
+    "TemperatureReading",
+    "TemperatureExcursionAlert",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",

@@ -521,3 +521,46 @@ export interface ProductRecall {
   affected_batches: RecallBatchImpact[];
   notifications: RecallNotification[];
 }
+
+export interface ColdChainProfile {
+  id: string;
+  product_id: string;
+  warehouse_id?: string | null;
+  min_temp_c: string;
+  max_temp_c: string;
+  target_humidity_pct?: string | null;
+  monitoring_interval_minutes: number;
+  is_active: boolean;
+}
+
+export interface TemperatureReading {
+  id: string;
+  profile_id?: string | null;
+  sensor_id: string;
+  temperature_c: string;
+  humidity_pct?: string | null;
+  is_simulated: boolean;
+  is_excursion: boolean;
+  recorded_at: string;
+  notes?: string | null;
+}
+
+export interface TemperatureExcursionAlert {
+  id: string;
+  reading_id: string;
+  severity: string;
+  deviation_c: string;
+  status: string;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface ColdChainComplianceReport {
+  total_profiles: number;
+  total_readings: number;
+  simulated_readings_count: number;
+  excursion_count: number;
+  open_alerts_count: number;
+  compliance_rate_percent: string;
+  telemetry_disclosure: string;
+}
