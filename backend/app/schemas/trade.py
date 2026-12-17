@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
@@ -108,3 +108,57 @@ class TradeAnalyticsResponse(BaseModel):
     total_landed_charges: Decimal
     clearance_source_note: str
     corridors: dict[str, int]
+
+
+class CustomsDeclarationCreate(BaseModel):
+    declaration_number: Optional[str] = Field(default=None, max_length=60)
+    filing_type: str = Field(
+        default="import_entry",
+        pattern="^(import_entry|export_declaration|transit_bond)$",
+    )
+    customs_authority: str = Field(default="Manual Filing Record", max_length=120)
+    duty_assessed: Decimal = Field(default=Decimal("0.00"), ge=0)
+    tax_assessed: Decimal = Field(default=Decimal("0.00"), ge=0)
+    notes: Optional[str] = None
+
+
+class CustomsDeclarationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    trade_shipment_id: str
+    declaration_number: str
+    filing_type: str
+    customs_authority: str
+    duty_assessed: Decimal
+    tax_assessed: Decimal
+    status: str
+    is_external_integration: bool
+    filed_at: datetime
+    notes: Optional[str]
+
+
+class TradeDocumentCreate(BaseModel):
+    document_type: str = Field(
+        pattern="^(commercial_invoice|packing_list|certificate_of_origin|bill_of_lading|export_license|customs_power_of_attorney)$"
+    )
+    document_number: str = Field(min_length=1, max_length=64)
+    issuer_name: Optional[str] = Field(default=None, max_length=160)
+    issue_date: Optional[date] = None
+    file_uri: Optional[str] = Field(default=None, max_length=500)
+    notes: Optional[str] = None
+
+
+class TradeDocumentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    trade_shipment_id: str
+    document_type: str
+    document_number: str
+    issuer_name: Optional[str]
+    issue_date: Optional[date]
+    file_uri: Optional[str]
+    verified: bool
+    notes: Optional[str]
+    created_at: datetime

@@ -14,11 +14,18 @@ from app.models.auth import User
 from app.models.procurement import PurchaseOrder
 from app.models.shipment import Shipment
 from app.models.supplier import Supplier
-from app.models.trade import CustomsMilestone, TradeShipmentRecord
+from app.models.trade import (
+    CustomsDeclaration,
+    CustomsMilestone,
+    TradeDocument,
+    TradeShipmentRecord,
+)
 from app.schemas.trade import (
+    CustomsDeclarationCreate,
     CustomsMilestoneCreate,
     InternationalSupplierSummary,
     TradeAnalyticsResponse,
+    TradeDocumentCreate,
     TradeShipmentCreate,
     TradeStatusUpdate,
 )
@@ -327,3 +334,144 @@ def get_trade_analytics(db: Session, *, organization_id: str) -> TradeAnalyticsR
         clearance_source_note="Internal customs tracking records (no direct government customs authority API connection)",
         corridors=corridors,
     )
+
+
+def list_customs_declarations(
+    db: Session, *, organization_id: str, trade_id: str
+) -> list[CustomsDeclaration]:
+    get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    return (
+        db.execute(
+            select(CustomsDeclaration)
+            .where(
+                CustomsDeclaration.organization_id == organization_id,
+                CustomsDeclaration.trade_shipment_id == trade_id,
+            )
+            .order_by(CustomsDeclaration.filed_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def create_customs_declaration(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    trade_id: str,
+    payload: CustomsDeclarationCreate,
+) -> CustomsDeclaration:
+    trade = get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    decl_num = payload.declaration_number or f"DEC-{uuid4().hex[:8].upper()}"
+    dup = db.execute(
+        select(CustomsDeclaration).where(
+            CustomsDeclaration.organization_id == organization_id,
+            CustomsDeclaration.declaration_number == decl_num,
+        )
+    ).scalar_one_or_none()
+    if dup:
+        raise ConflictError("Declaration number already exists", details={"declaration_number": decl_num})
+
+    decl = CustomsDeclaration(
+        organization_id=organization_id,
+        trade_shipment_id=trade.id,
+        declaration_number=decl_num,
+        filing_type=payload.filing_type,
+        customs_authority=payload.customs_authority,
+        duty_assessed=payload.duty_assessed,
+        tax_assessed=payload.tax_assessed,
+        status="filed",
+        is_external_integration=False,
+        notes=payload.notes,
+    )
+    db.add(decl)
+    if trade.customs_status == "pending":
+        trade.customs_status = "submitted"
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="trade.declaration_filed",
+        entity_type="customs_declaration",
+        entity_id=decl.id,
+    )
+    db.commit()
+    db.refresh(decl)
+    return decl
+
+
+def list_trade_documents(
+    db: Session,
+    *,
+    organization_id: str,
+    trade_id: str | None = None,
+    document_type: str | None = None,
+) -> list[TradeDocument]:
+    stmt = select(TradeDocument).where(TradeDocument.organization_id == organization_id)
+    if trade_id:
+        stmt = stmt.where(TradeDocument.trade_shipment_id == trade_id)
+    if document_type:
+        stmt = stmt.where(TradeDocument.document_type == document_type)
+    return db.execute(stmt.order_by(TradeDocument.created_at.desc())).scalars().all()
+
+
+def add_trade_document(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    trade_id: str,
+    payload: TradeDocumentCreate,
+) -> TradeDocument:
+    trade = get_trade_shipment(db, organization_id=organization_id, trade_id=trade_id)
+    doc = TradeDocument(
+        organization_id=organization_id,
+        trade_shipment_id=trade.id,
+        document_type=payload.document_type,
+        document_number=payload.document_number,
+        issuer_name=payload.issuer_name,
+        issue_date=payload.issue_date,
+        file_uri=payload.file_uri,
+        verified=False,
+        notes=payload.notes,
+    )
+    db.add(doc)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="trade.document_added",
+        entity_type="trade_document",
+        entity_id=doc.id,
+    )
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+def verify_trade_document(
+    db: Session, *, organization_id: str, actor: User, doc_id: str
+) -> TradeDocument:
+    doc = db.execute(
+        select(TradeDocument).where(
+            TradeDocument.organization_id == organization_id,
+            TradeDocument.id == doc_id,
+        )
+    ).scalar_one_or_none()
+    if doc is None:
+        raise NotFoundError("Trade document not found", details={"doc_id": doc_id})
+    doc.verified = True
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="trade.document_verified",
+        entity_type="trade_document",
+        entity_id=doc.id,
+    )
+    db.commit()
+    db.refresh(doc)
+    return doc

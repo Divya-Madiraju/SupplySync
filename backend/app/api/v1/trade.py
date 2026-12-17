@@ -10,21 +10,30 @@ from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.trade import (
+    CustomsDeclarationCreate,
+    CustomsDeclarationResponse,
     CustomsMilestoneCreate,
     InternationalSupplierSummary,
     TradeAnalyticsResponse,
+    TradeDocumentCreate,
+    TradeDocumentResponse,
     TradeShipmentCreate,
     TradeShipmentResponse,
     TradeStatusUpdate,
 )
 from app.services.trade_service import (
     add_customs_milestone,
+    add_trade_document,
+    create_customs_declaration,
     create_trade_shipment,
     get_trade_analytics,
     get_trade_shipment,
+    list_customs_declarations,
     list_international_suppliers,
+    list_trade_documents,
     list_trade_shipments,
     update_customs_status,
+    verify_trade_document,
 )
 
 router = APIRouter(prefix="/trade")
@@ -182,3 +191,86 @@ def get_analytics(
     db: Session = Depends(get_db),
 ) -> TradeAnalyticsResponse:
     return get_trade_analytics(db, organization_id=current_user.organization_id)
+
+
+@router.get("/shipments/{trade_id}/declarations", response_model=list[CustomsDeclarationResponse])
+def get_declarations(
+    trade_id: str,
+    current_user: User = Depends(require_permissions("trade:read")),
+    db: Session = Depends(get_db),
+) -> list[CustomsDeclarationResponse]:
+    return [
+        CustomsDeclarationResponse.model_validate(d)
+        for d in list_customs_declarations(
+            db, organization_id=current_user.organization_id, trade_id=trade_id
+        )
+    ]
+
+
+@router.post(
+    "/shipments/{trade_id}/declarations",
+    response_model=CustomsDeclarationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_declaration(
+    trade_id: str,
+    payload: CustomsDeclarationCreate,
+    current_user: User = Depends(require_permissions("trade:write")),
+    db: Session = Depends(get_db),
+) -> CustomsDeclarationResponse:
+    return create_customs_declaration(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        trade_id=trade_id,
+        payload=payload,
+    )
+
+
+@router.get("/documents", response_model=list[TradeDocumentResponse])
+def get_all_trade_documents(
+    trade_id: str | None = Query(default=None),
+    document_type: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("trade:read")),
+    db: Session = Depends(get_db),
+) -> list[TradeDocumentResponse]:
+    return [
+        TradeDocumentResponse.model_validate(d)
+        for d in list_trade_documents(
+            db,
+            organization_id=current_user.organization_id,
+            trade_id=trade_id,
+            document_type=document_type,
+        )
+    ]
+
+
+@router.post(
+    "/shipments/{trade_id}/documents",
+    response_model=TradeDocumentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_trade_doc(
+    trade_id: str,
+    payload: TradeDocumentCreate,
+    current_user: User = Depends(require_permissions("trade:write")),
+    db: Session = Depends(get_db),
+) -> TradeDocumentResponse:
+    return add_trade_document(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        trade_id=trade_id,
+        payload=payload,
+    )
+
+
+@router.post("/documents/{doc_id}/verify", response_model=TradeDocumentResponse)
+def post_verify_trade_doc(
+    doc_id: str,
+    current_user: User = Depends(require_permissions("trade:write")),
+    db: Session = Depends(get_db),
+) -> TradeDocumentResponse:
+    return verify_trade_document(
+        db, organization_id=current_user.organization_id, actor=current_user, doc_id=doc_id
+    )
