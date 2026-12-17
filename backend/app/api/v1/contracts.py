@@ -16,8 +16,10 @@ from app.schemas.contract import (
     ContractDetailResponse,
     ContractDocumentCreate,
     ContractDocumentResponse,
+    ContractExpiryAlert,
     ContractPerformanceSummary,
     ContractRejectRequest,
+    ContractRenewRequest,
     ContractResponse,
     ContractSLACreate,
     ContractSLAMetricCreate,
@@ -36,8 +38,10 @@ from app.services.contract_service import (
     get_contract,
     get_contract_performance,
     list_contracts,
+    list_expiring_contracts,
     record_contract_sla_metric,
     reject_contract,
+    renew_contract,
     submit_contract_for_approval,
     update_contract,
 )
@@ -83,6 +87,19 @@ def post_contract(
         organization_id=current_user.organization_id,
         actor=current_user,
         payload=payload,
+    )
+
+
+@router.get("/expiring", response_model=list[ContractExpiryAlert])
+def get_expiring_contracts(
+    within_days: int = Query(default=60, ge=1, le=365),
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> list[ContractExpiryAlert]:
+    return list_expiring_contracts(
+        db,
+        organization_id=current_user.organization_id,
+        within_days=within_days,
     )
 
 
@@ -251,4 +268,20 @@ def get_contract_sla_performance(
         db,
         organization_id=current_user.organization_id,
         contract_id=contract_id,
+    )
+
+
+@router.post("/{contract_id}/renew", response_model=ContractDetailResponse, status_code=status.HTTP_201_CREATED)
+def post_renew_contract(
+    contract_id: str,
+    payload: ContractRenewRequest,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> ContractDetailResponse:
+    return renew_contract(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        payload=payload,
     )

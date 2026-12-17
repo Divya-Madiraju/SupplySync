@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -22,7 +22,9 @@ from app.models.supplier import Supplier, SupplierContract
 from app.schemas.contract import (
     ContractCreate,
     ContractDocumentCreate,
+    ContractExpiryAlert,
     ContractPerformanceSummary,
+    ContractRenewRequest,
     ContractSLACreate,
     ContractSLAMetricCreate,
     ContractUpdate,
@@ -566,3 +568,147 @@ def get_contract_performance(
         compliance_rate_pct=compliance_rate,
         risk_level=contract.risk_level,
     )
+
+
+def list_expiring_contracts(
+    db: Session,
+    *,
+    organization_id: str,
+    within_days: int = 60,
+) -> list[ContractExpiryAlert]:
+    cutoff = date.today() + timedelta(days=within_days)
+    rows = (
+        db.execute(
+            select(SupplierContract)
+            .where(
+                SupplierContract.organization_id == organization_id,
+                SupplierContract.status.in_(("draft", "active", "expiring_soon")),
+                SupplierContract.end_date <= cutoff,
+            )
+            .order_by(SupplierContract.end_date.asc())
+        )
+        .scalars()
+        .all()
+    )
+    today = date.today()
+    return [
+        ContractExpiryAlert(
+            contract_id=c.id,
+            contract_number=c.contract_number,
+            title=c.title,
+            supplier_id=c.supplier_id,
+            end_date=c.end_date,
+            days_remaining=(c.end_date - today).days,
+            auto_renew=c.auto_renew,
+            status=c.status,
+        )
+        for c in rows
+    ]
+
+
+def renew_contract(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    contract_id: str,
+    payload: ContractRenewRequest,
+) -> SupplierContract:
+    old = get_contract(
+        db,
+        organization_id=organization_id,
+        contract_id=contract_id,
+        include_relations=True,
+    )
+    if payload.new_end_date <= old.end_date:
+        raise ValidationDomainError("Renewal end_date must be later than existing contract end_date")
+
+    new_number = (
+        payload.new_contract_number.strip().upper()
+        if payload.new_contract_number
+        else f"{old.contract_number}-R{old.version_number + 1}"
+    )
+    dup = db.execute(
+        select(SupplierContract.id).where(
+            SupplierContract.organization_id == organization_id,
+            SupplierContract.contract_number == new_number,
+        )
+    ).scalar_one_or_none()
+    if dup:
+        raise ConflictError("Renewal contract number already exists", details={"contract_number": new_number})
+
+    old.status = "renewed"
+    _record_contract_event(
+        db,
+        organization_id=organization_id,
+        contract_id=old.id,
+        actor_user_id=actor.id,
+        event_type="renewed",
+        summary=f"Superseded by renewal contract {new_number}",
+    )
+
+    renewed = SupplierContract(
+        organization_id=organization_id,
+        supplier_id=old.supplier_id,
+        contract_number=new_number,
+        title=old.title,
+        category=old.category,
+        version_number=1,
+        start_date=old.end_date,
+        end_date=payload.new_end_date,
+        contract_value=payload.new_contract_value if payload.new_contract_value is not None else old.contract_value,
+        currency=old.currency,
+        sla_on_time_target_pct=old.sla_on_time_target_pct,
+        status="active" if old.approval_status == "approved" else "draft",
+        approval_status=old.approval_status,
+        renewal_notice_days=old.renewal_notice_days,
+        auto_renew=old.auto_renew,
+        risk_level="low",
+        parent_contract_id=old.id,
+        terms_summary=payload.renewal_notes or old.terms_summary,
+    )
+    db.add(renewed)
+    db.flush()
+
+    db.add(
+        ContractVersion(
+            organization_id=organization_id,
+            contract_id=renewed.id,
+            version_number=1,
+            change_summary=f"Renewed from {old.contract_number}",
+            terms_text=renewed.terms_summary,
+            created_by_user_id=actor.id,
+        )
+    )
+    for sla in old.slas:
+        db.add(
+            ContractSLA(
+                organization_id=organization_id,
+                contract_id=renewed.id,
+                metric_name=sla.metric_name,
+                metric_type=sla.metric_type,
+                target_value=sla.target_value,
+                comparator=sla.comparator,
+                unit=sla.unit,
+                penalty_clause=sla.penalty_clause,
+            )
+        )
+
+    _record_contract_event(
+        db,
+        organization_id=organization_id,
+        contract_id=renewed.id,
+        actor_user_id=actor.id,
+        event_type="created",
+        summary=f"Created via renewal of {old.contract_number}",
+    )
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="contract.renewed",
+        entity_type="supplier_contract",
+        entity_id=renewed.id,
+    )
+    db.commit()
+    return get_contract(db, organization_id=organization_id, contract_id=renewed.id, include_relations=True)
