@@ -449,3 +449,41 @@ export interface FinancialOverviewReport {
   net_invoice_variance: string;
   budgets: ProcurementBudget[];
 }
+
+export interface TraceabilityEvent {
+  id: string;
+  batch_id: string;
+  stage: string;
+  location_name: string;
+  warehouse_id?: string | null;
+  shipment_id?: string | null;
+  occurred_at: string;
+  notes?: string | null;
+}
+
+export interface BatchOriginRecord {
+  id: string;
+  batch_number: string;
+  lot_number?: string | null;
+  product_id: string;
+  supplier_id?: string | null;
+  warehouse_id?: string | null;
+  origin_country: string;
+  origin_facility?: string | null;
+  manufactured_date?: string | null;
+  expiry_date?: string | null;
+  quantity_produced: number;
+  status: string;
+  events: TraceabilityEvent[];
+  created_at: string;
+}
+
+export interface BatchLineageReport {
+  batch: BatchOriginRecord;
+  product_sku: string;
+  product_name: string;
+  supplier_name?: string | null;
+  warehouse_name?: string | null;
+  inventory_on_hand?: number | null;
+  linked_shipments: string[];
+}
