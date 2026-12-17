@@ -6,17 +6,18 @@ from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import utc_now
 from app.core.exceptions import NotFoundError, ValidationDomainError
 from app.core.pagination import PaginationMeta, PaginationParams, paginate_select
 from app.models.auth import User
-from app.models.finance import PaymentSchedule, VendorPayment
+from app.models.finance import InvoiceReconciliation, PaymentSchedule, VendorPayment
 from app.models.freight import FreightInvoice
-from app.models.procurement import PurchaseInvoice
+from app.models.procurement import GoodsReceipt, PurchaseInvoice, PurchaseOrder
 from app.models.supplier import Supplier
 from app.schemas.finance import (
+    CostVarianceSummaryResponse,
     PayablesSummaryResponse,
     PaymentExecuteRequest,
     PaymentScheduleCreate,
@@ -342,3 +343,158 @@ def cancel_vendor_payment(
     db.commit()
     db.refresh(payment)
     return payment
+
+
+def list_reconciliations(
+    db: Session, *, organization_id: str
+) -> list[InvoiceReconciliation]:
+    return (
+        db.execute(
+            select(InvoiceReconciliation)
+            .where(InvoiceReconciliation.organization_id == organization_id)
+            .order_by(InvoiceReconciliation.reconciled_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def reconcile_purchase_invoice(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    purchase_invoice_id: str,
+    notes: str | None = None,
+) -> InvoiceReconciliation:
+    pinv = db.execute(
+        select(PurchaseInvoice).where(
+            PurchaseInvoice.organization_id == organization_id,
+            PurchaseInvoice.id == purchase_invoice_id,
+        )
+    ).scalar_one_or_none()
+    if pinv is None:
+        raise NotFoundError(
+            "Purchase invoice not found", details={"purchase_invoice_id": purchase_invoice_id}
+        )
+
+    po = (
+        db.execute(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.id == pinv.purchase_order_id)
+            .options(
+                selectinload(PurchaseOrder.items),
+                selectinload(PurchaseOrder.receipts).selectinload(GoodsReceipt.items),
+            )
+        )
+        .scalar_one()
+    )
+    grn_id = po.receipts[-1].id if po.receipts else None
+
+    if po.receipts:
+        price_map = {item.id: item.unit_price for item in po.items}
+        received_subtotal = Decimal("0.00")
+        for grn in po.receipts:
+            for gitem in grn.items:
+                received_subtotal += Decimal(gitem.quantity_received) * price_map.get(
+                    gitem.po_item_id, Decimal("0.00")
+                )
+        expected = (received_subtotal + (po.tax_amount or Decimal("0.00"))).quantize(Decimal("0.01"))
+    else:
+        expected = po.total_amount
+
+    variance = (pinv.amount - expected).quantize(Decimal("0.01"))
+    match_status = "matched" if abs(variance) <= Decimal("0.01") else "variance_detected"
+    if pinv.status != "paid":
+        pinv.status = "matched" if match_status == "matched" else "disputed"
+
+    recon = InvoiceReconciliation(
+        organization_id=organization_id,
+        reconciliation_type="purchase_3way",
+        purchase_invoice_id=pinv.id,
+        purchase_order_id=po.id,
+        goods_receipt_id=grn_id,
+        expected_amount=expected,
+        invoiced_amount=pinv.amount,
+        variance_amount=variance,
+        match_status=match_status,
+        reconciled_by_user_id=actor.id,
+        notes=notes,
+    )
+    db.add(recon)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="finance.purchase_reconciled",
+        entity_type="invoice_reconciliation",
+        entity_id=recon.id,
+    )
+    db.commit()
+    db.refresh(recon)
+    return recon
+
+
+def reconcile_freight_invoice(
+    db: Session,
+    *,
+    organization_id: str,
+    actor: User,
+    freight_invoice_id: str,
+    notes: str | None = None,
+) -> InvoiceReconciliation:
+    finv = db.execute(
+        select(FreightInvoice).where(
+            FreightInvoice.organization_id == organization_id,
+            FreightInvoice.id == freight_invoice_id,
+        )
+    ).scalar_one_or_none()
+    if finv is None:
+        raise NotFoundError(
+            "Freight invoice not found", details={"freight_invoice_id": freight_invoice_id}
+        )
+
+    variance = (finv.billed_amount - finv.estimated_amount).quantize(Decimal("0.01"))
+    match_status = "matched" if abs(variance) <= Decimal("0.01") else "variance_detected"
+    finv.audit_status = "approved" if match_status == "matched" else "disputed"
+
+    recon = InvoiceReconciliation(
+        organization_id=organization_id,
+        reconciliation_type="freight_audit",
+        freight_invoice_id=finv.id,
+        expected_amount=finv.estimated_amount,
+        invoiced_amount=finv.billed_amount,
+        variance_amount=variance,
+        match_status=match_status,
+        reconciled_by_user_id=actor.id,
+        notes=notes,
+    )
+    db.add(recon)
+    db.flush()
+    record_audit_event(
+        db,
+        organization_id=organization_id,
+        actor_user_id=actor.id,
+        action="finance.freight_reconciled",
+        entity_type="invoice_reconciliation",
+        entity_id=recon.id,
+    )
+    db.commit()
+    db.refresh(recon)
+    return recon
+
+
+def get_cost_variance_summary(
+    db: Session, *, organization_id: str
+) -> CostVarianceSummaryResponse:
+    rows = list_reconciliations(db, organization_id=organization_id)
+    matched = sum(1 for r in rows if r.match_status == "matched")
+    return CostVarianceSummaryResponse(
+        total_reconciliations=len(rows),
+        matched_count=matched,
+        variance_count=len(rows) - matched,
+        total_expected_amount=sum((r.expected_amount for r in rows), Decimal("0.00")),
+        total_invoiced_amount=sum((r.invoiced_amount for r in rows), Decimal("0.00")),
+        net_variance_amount=sum((r.variance_amount for r in rows), Decimal("0.00")),
+    )
