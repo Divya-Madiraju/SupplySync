@@ -16,8 +16,9 @@ from app.models.auth import User
 from app.models.coldchain import TemperatureExcursionAlert
 from app.models.compliance import ComplianceViolation
 from app.models.contract import ContractSLAMetric
+from app.models.finance import InvoiceReconciliation
 from app.models.freight import FreightInvoice, TransportationExpense
-from app.models.procurement import PurchaseOrder
+from app.models.procurement import ProcurementBudget, PurchaseOrder
 from app.models.quality import CorrectiveActionRequest, QualityInspection
 from app.models.shipment import Shipment
 from app.models.supplier import Supplier, SupplierContract
@@ -26,12 +27,16 @@ from app.models.warehouse_inventory import InventoryItem, StockMovement, Warehou
 from app.schemas.analytics import (
     CustomDashboardCreate,
     CustomDashboardResponse,
+    DepartmentBudgetMetric,
     ExecutiveBiOverviewResponse,
     KpiSnapshotCreate,
     KpiSnapshotResponse,
+    MonthlySpendPoint,
+    ProcurementBiAnalyticsResponse,
     RiskIndicatorsSummary,
     SupplierAnalyticsComparisonResponse,
     SupplierComparisonMetric,
+    SupplierSpendShare,
 )
 from app.services.auth_service import record_audit_event
 
@@ -511,4 +516,125 @@ def get_supplier_comparative_analytics(
         top_performers=top_performers,
         delay_risk_suppliers=delay_risk,
         suppliers=rows,
+    )
+
+
+def get_procurement_bi_analytics(
+    db: Session,
+    *,
+    organization_id: str,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    supplier_id: str | None = None,
+) -> ProcurementBiAnalyticsResponse:
+    po_stmt = select(PurchaseOrder).where(
+        PurchaseOrder.organization_id == organization_id,
+        PurchaseOrder.status != "cancelled",
+    )
+    if supplier_id:
+        po_stmt = po_stmt.where(PurchaseOrder.supplier_id == supplier_id)
+    pos = [
+        p
+        for p in db.execute(po_stmt).scalars().all()
+        if _in_date_range(p.order_date, start_date, end_date)
+    ]
+
+    sup_map = {
+        s.id: s.name
+        for s in db.execute(
+            select(Supplier).where(Supplier.organization_id == organization_id)
+        )
+        .scalars()
+        .all()
+    }
+    budgets = (
+        db.execute(
+            select(ProcurementBudget).where(ProcurementBudget.organization_id == organization_id)
+        )
+        .scalars()
+        .all()
+    )
+    recons = (
+        db.execute(
+            select(InvoiceReconciliation).where(
+                InvoiceReconciliation.organization_id == organization_id,
+                InvoiceReconciliation.reconciliation_type == "purchase_3way",
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    total_spend = sum((p.total_amount for p in pos), Decimal("0.00"))
+    avg_po = (total_spend / Decimal(len(pos))).quantize(Decimal("0.01")) if pos else Decimal("0.00")
+
+    approval_hours: list[float] = []
+    monthly_map: dict[str, tuple[int, Decimal]] = {}
+    sup_spend: dict[str, Decimal] = {}
+    for p in pos:
+        mk = p.order_date.strftime("%Y-%m")
+        cnt, amt = monthly_map.get(mk, (0, Decimal("0.00")))
+        monthly_map[mk] = (cnt + 1, amt + p.total_amount)
+        sup_spend[p.supplier_id] = sup_spend.get(p.supplier_id, Decimal("0.00")) + p.total_amount
+        c_at = _ensure_utc(p.created_at)
+        a_at = _ensure_utc(p.approved_at)
+        if c_at and a_at and a_at >= c_at:
+            approval_hours.append((a_at - c_at).total_seconds() / 3600.0)
+
+    monthly_trend = [
+        MonthlySpendPoint(month=m, po_count=v[0], spend_amount=v[1])
+        for m, v in sorted(monthly_map.items())
+    ]
+
+    shares: list[SupplierSpendShare] = []
+    hhi = 0.0
+    for sid, amt in sorted(sup_spend.items(), key=lambda item: item[1], reverse=True):
+        pct = float((amt / total_spend) * Decimal("100")) if total_spend > 0 else 0.0
+        hhi += pct * pct
+        shares.append(
+            SupplierSpendShare(
+                supplier_id=sid,
+                supplier_name=sup_map.get(sid, sid),
+                spend_amount=amt,
+                share_pct=round(pct, 2),
+            )
+        )
+
+    budget_rows = [
+        DepartmentBudgetMetric(
+            fiscal_year=b.fiscal_year,
+            department=b.department,
+            allocated_amount=b.allocated_amount,
+            committed_amount=b.committed_amount,
+            spent_amount=b.spent_amount,
+            utilization_pct=round(
+                float(((b.spent_amount + b.committed_amount) / b.allocated_amount) * Decimal("100"))
+                if b.allocated_amount > 0
+                else 0.0,
+                2,
+            ),
+        )
+        for b in budgets
+    ]
+
+    variance_total = sum((r.variance_amount for r in recons), Decimal("0.00"))
+    # Estimate addressable savings from supplier consolidation (if HHI high) + overcharge variance recovery
+    consolidation_rate = Decimal("0.03") if len(shares) > 1 and hhi < 5000 else Decimal("0.05")
+    savings_opp = (
+        (total_spend * consolidation_rate) + max(Decimal("0.00"), variance_total)
+    ).quantize(Decimal("0.01"))
+
+    return ProcurementBiAnalyticsResponse(
+        total_po_count=len(pos),
+        total_spend=total_spend,
+        avg_po_value=avg_po,
+        po_approval_avg_hours=round(sum(approval_hours) / len(approval_hours), 2)
+        if approval_hours
+        else 0.0,
+        hhi_concentration_index=round(hhi, 2),
+        invoice_variance_total=variance_total,
+        cost_savings_opportunity=savings_opp,
+        monthly_spend_trend=monthly_trend,
+        top_supplier_shares=shares[:10],
+        budget_utilization=budget_rows,
     )

@@ -105,3 +105,38 @@ class SupplierAnalyticsComparisonResponse(BaseModel):
     top_performers: list[str]
     delay_risk_suppliers: list[str]
     suppliers: list[SupplierComparisonMetric]
+
+
+class MonthlySpendPoint(BaseModel):
+    month: str
+    po_count: int
+    spend_amount: Decimal
+
+
+class SupplierSpendShare(BaseModel):
+    supplier_id: str
+    supplier_name: str
+    spend_amount: Decimal
+    share_pct: float
+
+
+class DepartmentBudgetMetric(BaseModel):
+    fiscal_year: int
+    department: str
+    allocated_amount: Decimal
+    committed_amount: Decimal
+    spent_amount: Decimal
+    utilization_pct: float
+
+
+class ProcurementBiAnalyticsResponse(BaseModel):
+    total_po_count: int
+    total_spend: Decimal
+    avg_po_value: Decimal
+    po_approval_avg_hours: float
+    hhi_concentration_index: float
+    invoice_variance_total: Decimal
+    cost_savings_opportunity: Decimal
+    monthly_spend_trend: list[MonthlySpendPoint]
+    top_supplier_shares: list[SupplierSpendShare]
+    budget_utilization: list[DepartmentBudgetMetric]
