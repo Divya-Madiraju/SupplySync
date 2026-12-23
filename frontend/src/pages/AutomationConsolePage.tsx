@@ -32,14 +32,14 @@ import type {
 type TabKey = "rules" | "workflows" | "jobs" | "reports";
 
 const DOMAIN_METRICS: Record<string, string[]> = {
-  inventory: ["available_stock_pct", "below_safety_stock", "overstock_ratio"],
-  shipment: ["delayed_shipments_count", "exception_shipments_count"],
-  supplier: ["on_time_delivery_pct", "quality_score"],
-  compliance: ["open_violations_count", "expiring_certifications_30d"],
-  contract: ["expiring_contracts_30d", "sla_breach_count"],
-  quality: ["defect_rate_pct", "open_car_count"],
-  finance: ["pending_payments_count", "invoice_discrepancy_pct"],
-  risk: ["critical_risk_suppliers", "high_delay_probability_pct"],
+  inventory: ["low_stock_gap", "quantity_on_hand", "expiring_days"],
+  shipment: ["delay_minutes", "overdue_hours", "delayed_flag"],
+  supplier: ["delay_rate_pct", "reliability_score", "risk_score"],
+  compliance: ["open_violations", "expiring_cert_days"],
+  contract: ["expiring_days", "sla_breach_count"],
+  quality: ["defect_rate_pct", "quality_score", "open_capa_count"],
+  finance: ["overdue_payment_days", "invoice_variance_pct"],
+  risk: ["open_excursions", "active_recalls", "open_anomalies"],
 };
 
 export const AutomationConsolePage: React.FC = () => {
@@ -65,7 +65,7 @@ export const AutomationConsolePage: React.FC = () => {
   // Alert Rule Form
   const [ruleName, setRuleName] = useState("");
   const [ruleDomain, setRuleDomain] = useState("inventory");
-  const [ruleMetric, setRuleMetric] = useState("below_safety_stock");
+  const [ruleMetric, setRuleMetric] = useState("low_stock_gap");
   const [ruleOperator, setRuleOperator] = useState("gt");
   const [ruleThreshold, setRuleThreshold] = useState("0");
   const [ruleSeverity, setRuleSeverity] = useState("high");
