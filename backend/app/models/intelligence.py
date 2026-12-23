@@ -77,3 +77,26 @@ class DelayPredictionRecord(Base, TenantMixin):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
+
+
+class RiskAssessmentRecord(Base, TenantMixin):
+    """Explainable multi-factor supplier & supply chain vulnerability assessment."""
+
+    __tablename__ = "risk_assessment_records"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    scope: Mapped[str] = mapped_column(String(24), nullable=False, default="supplier")
+    supplier_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True
+    )
+    overall_risk_score: Mapped[float] = mapped_column(Float, nullable=False)
+    risk_tier: Mapped[str] = mapped_column(String(20), nullable=False)
+    dimensions_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    mitigations_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    vulnerability_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )

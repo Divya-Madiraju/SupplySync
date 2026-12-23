@@ -44,7 +44,7 @@ from app.models.fleet import (
     VehicleType,
 )
 from app.models.freight import FreightInvoice, FreightRate, TransportationExpense
-from app.models.intelligence import DelayPredictionRecord, DemandForecastResult
+from app.models.intelligence import DelayPredictionRecord, DemandForecastResult, RiskAssessmentRecord
 from app.models.network import (
     DistributionCenterProfile,
     DistributionZone,
@@ -214,4 +214,5 @@ __all__ = [
     "KpiSnapshot",
     "DemandForecastResult",
     "DelayPredictionRecord",
+    "RiskAssessmentRecord",
 ]
