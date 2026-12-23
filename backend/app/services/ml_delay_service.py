@@ -75,20 +75,20 @@ def _build_training_dataset(
     if uses_synthetic:
         digest = int(hashlib.sha256(seed_key.encode("utf-8")).hexdigest()[:8], 16)
         rng = np.random.default_rng(digest)
-        needed = max(60, 80 - observed_count)
+        needed = max(120, 140 - observed_count)
         for _ in range(needed):
             dist = float(rng.uniform(120.0, 4200.0))
             weight = float(rng.uniform(150.0, 18000.0))
             prio = float(rng.choice([0.25, 0.45, 0.75, 1.0]))
             c_rate = float(rng.uniform(0.02, 0.55))
-            exc = float(rng.poisson(0.6 if c_rate < 0.25 else 1.5))
+            exc = float(rng.poisson(0.5 if c_rate < 0.25 else 1.6))
             logit = (
-                -2.3
+                -2.65
                 + 0.0005 * dist
                 + 0.00004 * weight
-                + 0.4 * prio
-                + 3.2 * c_rate
-                + 0.95 * exc
+                + 0.65 * prio
+                + 3.6 * c_rate
+                + 1.15 * exc
             )
             prob = 1.0 / (1.0 + np.exp(-logit))
             y = int(rng.uniform() < prob)
@@ -149,13 +149,22 @@ def predict_shipment_delay(
         carrier_delay_rate = 0.12
 
     X, y, uses_synthetic, obs_count = _build_training_dataset(organization_id, shipments, exc_counts)
-    split = max(12, int(len(X) * 0.8))
-    if split >= len(X) - 2:
-        split = max(8, len(X) - 6)
 
-    val_clf, _, _ = fit_delay_classifier(X[:split], y[:split], _FEATURE_NAMES, payload.algorithm)
-    val_probs = val_clf.predict_proba(X[split:])[:, 1]
-    acc, f1, roc_auc = compute_binary_classification_metrics(y[split:], val_probs)
+    # Stratified deterministic split so holdout evaluation always includes both classes
+    pos_idx = np.where(y == 1)[0]
+    neg_idx = np.where(y == 0)[0]
+    pos_hold = max(2, len(pos_idx) // 5)
+    neg_hold = max(2, len(neg_idx) // 5)
+    val_idx = np.concatenate([pos_idx[-pos_hold:], neg_idx[-neg_hold:]])
+    train_idx = np.concatenate([pos_idx[:-pos_hold], neg_idx[:-neg_hold]])
+    if len(train_idx) < 8 or len(val_idx) < 4:
+        split = max(8, int(len(X) * 0.8))
+        train_idx = np.arange(0, split)
+        val_idx = np.arange(split, len(X))
+
+    val_clf, _, _ = fit_delay_classifier(X[train_idx], y[train_idx], _FEATURE_NAMES, payload.algorithm)
+    val_probs = val_clf.predict_proba(X[val_idx])[:, 1]
+    acc, f1, roc_auc = compute_binary_classification_metrics(y[val_idx], val_probs)
 
     full_clf, feat_imp, runtime_backend = fit_delay_classifier(X, y, _FEATURE_NAMES, payload.algorithm)
 
