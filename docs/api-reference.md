@@ -60,3 +60,15 @@ Base prefix: `/api/v1` (except `/api/v1/health` and `/api/v1/ready` health probe
 - **Traceability & Recalls (`traceability.py`)**: `GET/POST /traceability/batches`, `/batches/{id}/lineage`, `/events`, `GET/POST /traceability/recalls`, `/notifications`, `/resolve`
 - **Cold Chain (`coldchain.py`)**: `GET/POST /coldchain/profiles`, `GET/POST /coldchain/readings` *(simulated telemetry explicitly flagged `is_simulated = true`)*, `GET /coldchain/alerts`, `/acknowledge`, `GET /coldchain/compliance-report`
 - **Distribution Network (`network.py`)**: `GET/POST /network/zones`, `GET/POST /network/centers`, `GET/POST /network/transfers`, `/dispatch`, `GET /network/analytics`
+
+## Phase 5 Business Intelligence & AI/ML Intelligence Modules
+
+- **Enterprise BI Analytics (`analytics.py`)**: `GET /analytics/overview`, `GET /analytics/export` (CSV), `GET /analytics/suppliers`, `GET /analytics/procurement`, `GET /analytics/inventory`, `GET/POST /analytics/snapshots`, `GET/POST /analytics/dashboards`
+- **AI/ML Intelligence (`intelligence.py`)**:
+  - `POST/GET /intelligence/demand-forecast` *(lag + cyclical seasonality time-series forecasting with holdout MAE/RMSE/MAPE & `uses_synthetic_baseline` disclosure)*
+  - `POST/GET /intelligence/delay-prediction`, `POST /intelligence/delay-prediction/shipment/{shipment_id}` *(RandomForest/Logistic classifier with Accuracy/F1/ROC-AUC & factor weights)*
+  - `POST/GET /intelligence/supplier-risk`, `GET /intelligence/supply-chain-risk` *(5-dimension risk scoring, concentration alerts & mitigations)*
+  - `GET /intelligence/inventory-optimization` *(statistical safety stock, dynamic ROP, EOQ, carrying cost & warehouse rebalancing)*
+  - `GET /intelligence/procurement` *(reorder timing/quantities, composite supplier ranking & PO cost anomaly detection)*
+  - `POST /intelligence/anomalies/scan`, `GET /intelligence/anomalies`, `PATCH /intelligence/anomalies/{alert_id}` *(IsolationForest + rule/z-score detectors & investigation workflow)*
+  - `POST/GET /intelligence/sustainability` *(transport & Scope 2 warehouse GHG emissions with DEFRA/EPA factor disclosure)*

@@ -54,7 +54,7 @@ npm run test:e2e
 python scripts/count_loc.py
 ```
 
-## Implemented Modules (Phases 1–4)
+## Implemented Modules (Phases 1–5)
 
 - **Phase 1 (Foundation)**: Multi-tenant Organizations, RBAC Permissions & Roles, JWT Refresh Rotation, Immutable Audit Logs, Docker Compose & CI/CD.
 - **Phase 2 (Core Supply Chain)**: Product Catalog, Supplier Management, Procurement & PO Workflows, Warehouse Management (WMS), Inventory Control, Stock Transfers & Lot Tracking.
@@ -69,6 +69,14 @@ python scripts/count_loc.py
   - Product Traceability & Recalls (`batch_origin_records`, chain-of-custody events, recall batch quarantine & notifications)
   - Cold Chain Monitoring (`cold_chain_profiles`, temperature readings flagged `is_simulated`, excursion alerts)
   - Distribution Network Management (`distribution_zones`, DC hub capacity utilization, inter-DC transfer plans)
+- **Phase 5 (Business Intelligence, Analytics & AI/ML Intelligence Engines)**:
+  - Executive & Domain Business Intelligence (`/analytics/overview`, `/suppliers`, `/procurement`, `/inventory`, `/export` CSV, KPI snapshots, custom filter presets, `/bi` Recharts dashboard)
+  - ML Demand Forecasting (`DemandForecastResult` with `GradientBoostingRegressor` / `Ridge` & NumPy fallback, daily/weekly/monthly lag+seasonality features, holdout MAE/RMSE/MAPE evaluation, explicit synthetic baseline disclosure)
+  - ML Shipment Delay Prediction (`DelayPredictionRecord` with `RandomForestClassifier` / `LogisticRegression` & NumPy fallback, Accuracy/F1/ROC-AUC metrics, factor explainability)
+  - Supplier & Supply Chain Vulnerability Intelligence (`RiskAssessmentRecord`, 5-dimension risk breakdown, single-source concentration & capacity bottlenecks, mitigations)
+  - Inventory & Procurement Optimization AI (statistical safety stock, dynamic ROP, EOQ sizing, carrying-cost savings, warehouse rebalancing, supplier price+reliability ranking, PO cost anomaly alerts)
+  - Anomaly & Fraud Detection (`AnomalyDetectionAlert` via `IsolationForest`/MAD + rule/z-score detectors + investigation workflow)
+  - Carbon & Sustainability Intelligence (`SustainabilityReportRecord`, transport/warehouse GHG emissions with DEFRA/EPA factor methodology disclosure)
 
 ## Documentation
 
