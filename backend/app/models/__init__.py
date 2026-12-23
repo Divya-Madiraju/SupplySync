@@ -53,9 +53,11 @@ from app.models.intelligence import (
 )
 from app.models.monitoring import AlertEvaluationEvent, AlertRule
 from app.models.notifications import (
+    EmailDeliveryConfig,
     NotificationDeliveryAttempt,
     NotificationMessage,
     NotificationPreference,
+    WebhookEndpoint,
 )
 from app.models.network import (
     DistributionCenterProfile,
@@ -234,4 +236,6 @@ __all__ = [
     "NotificationPreference",
     "NotificationMessage",
     "NotificationDeliveryAttempt",
+    "WebhookEndpoint",
+    "EmailDeliveryConfig",
 ]

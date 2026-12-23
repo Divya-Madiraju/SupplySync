@@ -70,3 +70,40 @@ class ManualNotificationCreate(BaseModel):
     message: str = Field(min_length=2)
     recipient_user_id: Optional[str] = None
     channels: list[Literal["in_app", "webhook", "email"]] = Field(default_factory=lambda: ["in_app"])
+
+
+class WebhookEndpointCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    url: str = Field(min_length=8, max_length=500)
+    secret_hmac: Optional[str] = Field(default=None, min_length=8, max_length=128)
+    subscribed_domains: list[str] = Field(default_factory=lambda: ["*"])
+    is_active: bool = True
+
+
+class WebhookEndpointUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    url: Optional[str] = Field(default=None, min_length=8, max_length=500)
+    subscribed_domains: Optional[list[str]] = None
+    is_active: Optional[bool] = None
+
+
+class WebhookEndpointResponse(BaseModel):
+    id: str
+    organization_id: str
+    name: str
+    url: str
+    secret_preview: str
+    subscribed_domains: list[str]
+    is_active: bool
+    failure_count: int
+    last_success_at: Optional[datetime]
+    last_failure_at: Optional[datetime]
+    created_at: datetime
+
+
+class WebhookDispatchBatchResponse(BaseModel):
+    processed_count: int
+    delivered_count: int
+    failed_count: int
+    skipped_count: int
+    attempts: list[NotificationDeliveryAttemptResponse]
