@@ -136,4 +136,36 @@ class AuditLogResponse(BaseModel):
     entity_id: Optional[str]
     details: Optional[dict[str, Any]]
     ip_address: Optional[str]
+    notes: Optional[str] = None
     created_at: datetime
+
+
+class AuditCountBreakdown(BaseModel):
+    key: str
+    count: int
+
+
+class AuditActorSummary(BaseModel):
+    actor_user_id: Optional[str]
+    event_count: int
+
+
+class AuditRetentionSummary(BaseModel):
+    organization_id: str
+    retention_policy_days: int
+    immutability_mode: str
+    oldest_event_at: Optional[datetime]
+    newest_event_at: Optional[datetime]
+    total_events: int
+    events_within_retention: int
+
+
+class AuditAnalyticsResponse(BaseModel):
+    total_events: int
+    events_last_24h: int
+    events_last_7d: int
+    events_last_30d: int
+    retention: AuditRetentionSummary
+    actions_breakdown: list[AuditCountBreakdown]
+    entity_types_breakdown: list[AuditCountBreakdown]
+    top_actors: list[AuditActorSummary]

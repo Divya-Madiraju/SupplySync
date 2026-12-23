@@ -34,3 +34,9 @@ The React + TypeScript frontend follows a high-density, low-noise enterprise wor
 - **Monitoring Evaluators**: Rules query live operational state across 8 domains, enforce `cooldown_minutes` deduplication windows, attach `X-Correlation-ID` traces, and emit notifications.
 - **External Channel Integrity**: Webhooks validate URLs against SSRF private/loopback/metadata IP ranges and sign payloads with `X-SupplySync-Signature` (HMAC-SHA256). Unconfigured SMTP or disabled relays explicitly record `skipped_unconfigured` rather than reporting false delivery success.
 - **Redis Queue & DLQ**: `job_queue_service.py` pairs Redis Lists (`supplysync:jobs:queue`), `SET NX` per-job leases, and `supplysync:workers:heartbeat:*` keys (falling back cleanly to a thread-safe in-memory queue in local dev without Redis) with PostgreSQL `background_job_records` durability, lease-expiration recovery, and DLQ promotion after retry exhaustion.
+- **Outbound Orders, S&OP, Labor & Audit Explorer (PRs #96–#100)**:
+  - **Customer Orders**: `order_service.py` links order allocation directly to `InventoryItem.quantity_reserved`, `StockMovement`, and outbound `Shipment` generation.
+  - **Global Search & Code-Split Frontend**: `global_search_service.py` fans out across 7 tenant-scoped domain tables gated by caller permissions, while `App.tsx` lazy-loads all 41 route modules via `React.lazy` + `<Suspense>`.
+  - **S&OP Scenario Engine**: `sop_scenario_service.py` integrates live demand forecasts, supplier reliability, open POs, inventory on-hand/reserved, and warehouse utilization into reproducible stress-test scenarios.
+  - **Warehouse Labor Management**: `warehouse_labor_service.py` coordinates worker shifts and task allocations synced with `WarehouseTask` completion.
+  - **Audit Explorer**: `audit_explorer_service.py` provides filtered investigation queries, 7-year retention posture analytics, and CSV formula-injection neutralization over the existing `audit_logs` table.

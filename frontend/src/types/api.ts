@@ -71,7 +71,39 @@ export interface AuditLog {
   entity_id?: string | null;
   details?: Record<string, unknown> | null;
   ip_address?: string | null;
+  notes?: string | null;
   created_at: string;
+}
+
+export interface AuditCountBreakdown {
+  key: string;
+  count: number;
+}
+
+export interface AuditActorSummary {
+  actor_user_id?: string | null;
+  event_count: number;
+}
+
+export interface AuditRetentionSummary {
+  organization_id: string;
+  retention_policy_days: number;
+  immutability_mode: string;
+  oldest_event_at?: string | null;
+  newest_event_at?: string | null;
+  total_events: number;
+  events_within_retention: number;
+}
+
+export interface AuditAnalyticsResponse {
+  total_events: number;
+  events_last_24h: number;
+  events_last_7d: number;
+  events_last_30d: number;
+  retention: AuditRetentionSummary;
+  actions_breakdown: AuditCountBreakdown[];
+  entity_types_breakdown: AuditCountBreakdown[];
+  top_actors: AuditActorSummary[];
 }
 
 export interface ReadinessResponse {

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { apiRequest, ApiError } from "../api/client";
 import { DataTable, type ColumnDef } from "../components/ui/DataTable";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -106,6 +107,16 @@ export const AdminPage: React.FC = () => {
       <PageHeader
         title="Organization & Access Control"
         subtitle={`Manage users, RBAC roles, and tenant settings for ${organization?.name}`}
+        actions={
+          hasPermission("audit:read") ? (
+            <Link
+              to="/audit-logs"
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Open Audit Explorer
+            </Link>
+          ) : undefined
+        }
       />
 
       {error && (

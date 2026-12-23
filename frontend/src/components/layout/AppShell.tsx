@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ClipboardList,
   DollarSign,
+  FileSearch,
   FileText,
   GitBranch,
   Globe,
@@ -130,6 +131,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: "Administration",
     items: [
       { to: "/admin", label: "Org & Access Control", icon: ShieldCheck, permission: "org:read" },
+      { to: "/audit-logs", label: "Audit Explorer", icon: FileSearch, permission: "audit:read" },
     ],
   },
 ];

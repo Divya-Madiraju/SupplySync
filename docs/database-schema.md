@@ -65,3 +65,10 @@ SupplySync uses PostgreSQL as its primary relational database, managed via SQLAl
 - All tenant-owned operational tables carry an indexed `organization_id` foreign key referencing `organizations.id`.
 - Every service query scopes reads and mutations strictly to `current_user.organization_id`, returning `404` when an ID belongs to another organization.
 - Sensitive driver credentials and contact details (`drivers.phone`, `drivers.email`, `drivers.license_number`) are redacted unless the caller holds the `drivers:pii_read` permission.
+
+## 7. PR #96–#99 Domain Schema Extensions (Migrations `0052`–`0054`)
+
+- **`0052_customer_orders`**: `customer_orders` and `customer_order_items` for outbound order lifecycle, transactional `inventory_items.quantity_reserved` locking, partial/full fulfillment ledger sync, and outbound shipment creation.
+- **`0053_sop_scenarios`**: `scenario_simulations` and `scenario_simulation_results` for reproducible Sales & Operations Planning scenarios across demand forecasting, inventory runway, supplier lead-time disruptions, and warehouse capacity constraints.
+- **`0054_warehouse_labor`**: `warehouse_workers`, `warehouse_shifts`, `worker_shift_assignments`, and `worker_productivity_records` integrating `warehouse_tasks` completion with SLA compliance and shift capacity analytics.
+- **Enterprise Audit Index (`audit_logs`)**: Existing append-only `audit_logs` table reused by the Enterprise Audit Explorer without schema duplication.

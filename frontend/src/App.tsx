@@ -55,6 +55,7 @@ const ProductRecallPage = lazyPage(() => import("./pages/ProductRecallPage"), "P
 const ColdChainPage = lazyPage(() => import("./pages/ColdChainPage"), "ColdChainPage");
 const DistributionNetworkPage = lazyPage(() => import("./pages/DistributionNetworkPage"), "DistributionNetworkPage");
 const AdminPage = lazyPage(() => import("./pages/AdminPage"), "AdminPage");
+const AuditExplorerPage = lazyPage(() => import("./pages/AuditExplorerPage"), "AuditExplorerPage");
 
 const RouteFallback: React.FC = () => (
   <div className="flex h-48 items-center justify-center text-sm text-slate-500">
@@ -123,6 +124,7 @@ const AppRoutes: React.FC = () => {
           <Route path="/notifications" element={<NotificationsConsolePage />} />
           <Route path="/automation" element={<AutomationConsolePage />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/audit-logs" element={<AuditExplorerPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
