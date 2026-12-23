@@ -86,11 +86,18 @@ python scripts/count_loc.py
   - Redis-Backed Background Worker Queue (`BackgroundJobRecord`, `app.worker`) with idempotency keys, exponential backoff retries, stale lease recovery, and dead-letter queue (DLQ) replay
   - Scheduled Reports (`ScheduledReportConfig`, `ScheduledReportRun`) with live analytics compilation, CSV export, completion notifications, and Prometheus observability (`/automation/observability`, `/metrics`)
   - Enterprise Frontend Consoles (`/notifications` and `/automation`)
+- **Enterprise Expansion & Governance (PRs #96–#100)**:
+  - Outbound Customer Order Management (`/orders`) with transactional stock allocation, partial/full fulfillment, cancellation release, and shipment generation
+  - Tenant-Scoped Permission-Aware Global Search (`GET /api/v1/search`), Notification Badge Polling, and `React.lazy` Frontend Route Splitting
+  - Sales & Operations Planning (S&OP) Scenario Simulator (`/sop`) connecting demand forecasts, inventory runway, supplier disruptions, and warehouse capacity
+  - Warehouse Labor & Shift Productivity Management (`/warehouse-labor`) integrating shifts, worker task assignments, and SLA compliance indicators
+  - Enterprise Audit Explorer (`/audit-logs`) with multi-facet filtering, retention analytics, event inspector, and formula-safe CSV compliance exports
 
 ## Documentation
 
 - [System Architecture](docs/architecture.md)
 - [Database Schema](docs/database-schema.md)
 - [API Reference](docs/api-reference.md)
+- [Security & Compliance Architecture](docs/security.md)
 - [Deployment Guide](docs/deployment.md)
 - [Operations Runbook](docs/operations-runbook.md)

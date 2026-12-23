@@ -93,3 +93,10 @@ Base prefix: `/api/v1` (except `/api/v1/health` and `/api/v1/ready` health probe
   - `GET/POST /automation/jobs`, `GET /automation/jobs/summary`, `GET /automation/jobs/{job_id}`, `POST /automation/jobs/{job_id}/retry`, `POST /automation/jobs/process`, `POST /automation/jobs/recover-stale`
   - `GET/POST /automation/reports`, `PATCH/DELETE /automation/reports/{report_id}`, `POST /automation/reports/{report_id}/run`, `POST /automation/reports/run-due`, `GET /automation/reports/runs`, `GET /automation/reports/runs/{run_id}/export`
   - `GET /automation/observability`, `GET /metrics` *(Prometheus exposition requiring `automation:read`)*
+
+- **Enterprise Expansion APIs (PRs #96–#100)**:
+  - `GET/POST /orders`, `GET /orders/{id}`, `POST /orders/{id}/confirm`, `POST /orders/{id}/allocate`, `POST /orders/{id}/fulfill`, `POST /orders/{id}/cancel`, `POST /orders/{id}/create-shipment`, `GET /orders/analytics` *(requires `orders:read` / `orders:write` / `orders:fulfill`)*
+  - `GET /search?q=...&resource_types=...&page=1&page_size=20` *(tenant-scoped, permission-aware grouped global search across products, suppliers, purchase orders, customer orders, shipments, contracts, and RMAs)*
+  - `GET/POST /sop/scenarios`, `GET/DELETE /sop/scenarios/{id}`, `POST /sop/scenarios/{id}/execute`, `POST /sop/scenarios/compare` *(requires `planning:read` / `planning:write`)*
+  - `GET/POST /warehouse-labor/workers`, `GET/POST /warehouse-labor/shifts`, `GET/POST /warehouse-labor/assignments`, `POST /warehouse-labor/assignments/{id}/complete`, `GET /warehouse-labor/productivity`, `GET /warehouse-labor/analytics` *(requires `warehouses:read` / `warehouses:write`)*
+  - `GET /organizations/audit-logs` *(supports `action`, `actor_user_id`, `entity_type`, `start_date`, `end_date`, `q` filters)*, `GET /organizations/audit-logs/analytics` *(retention summary + activity breakdown)*, `GET /organizations/audit-logs/export` *(formula-safe CSV export with audit logging)*, `GET /organizations/audit-logs/{audit_id}` *(requires `audit:read`)*

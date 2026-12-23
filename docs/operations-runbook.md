@@ -32,3 +32,9 @@ In Docker Compose, the dedicated `worker` service starts automatically after `po
 - **Correlation Tracing**: Every HTTP request accepts or generates `X-Correlation-ID` (`correlation_id_ctx`). Background jobs, alert evaluations, notifications, and workflow actions persist `correlation_id` for cross-service incident triage.
 - **JSON Summary**: `GET /api/v1/automation/observability` returns tenant-scoped queue depth, DLQ counts, unread notifications, average delivery latency, active workflows, and recent correlation IDs.
 - **Prometheus Metrics**: Scrape `GET /api/v1/metrics` with a bearer token holding `automation:read` to collect `supplysync_background_jobs_total`, `supplysync_notification_deliveries_total`, `supplysync_alert_events_24h_total`, and `supplysync_active_workflows_total`.
+
+## 5. Audit Retention, Exports & Frontend Code-Splitting
+
+- **Audit Investigation**: Admins with `audit:read` can investigate events in `/audit-logs` or via `GET /api/v1/organizations/audit-logs`, filter by actor/action/resource/date/query, and inspect JSON details.
+- **Safe CSV Compliance Exports**: `GET /api/v1/organizations/audit-logs/export` caps synchronous downloads at `10,000` rows per request, prefixes spreadsheet formula characters (`=`, `+`, `-`, `@`, `\t`, `\r`) with `'`, emits `X-Export-Generated-At` and `X-Organization-Id` headers, and records an `audit.exported` trail entry.
+- **Frontend Lazy Bundles**: All 41 workspace routes use `React.lazy` code-splitting (`RouteFallback` Suspense boundary), reducing initial shell JS payload under the 500 kB threshold.
