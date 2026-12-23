@@ -9,6 +9,9 @@ from app.core.database import get_db
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.notifications import (
+    EmailDeliveryConfigResponse,
+    EmailDeliveryConfigUpdate,
+    EmailDispatchBatchResponse,
     ManualNotificationCreate,
     NotificationDeliveryAttemptResponse,
     NotificationPreferenceResponse,
@@ -18,6 +21,12 @@ from app.schemas.notifications import (
     WebhookEndpointCreate,
     WebhookEndpointResponse,
     WebhookEndpointUpdate,
+)
+from app.services.email_delivery_service import (
+    dispatch_pending_emails,
+    get_email_config_response,
+    retry_delivery_attempt,
+    update_email_config,
 )
 from app.services.notification_service import (
     _msg_to_response,
@@ -224,4 +233,48 @@ def post_test_webhook(
         organization_id=current_user.organization_id,
         actor=current_user,
         webhook_id=webhook_id,
+    )
+
+
+@router.get("/email-config", response_model=EmailDeliveryConfigResponse)
+def get_email_config(
+    current_user: User = Depends(require_permissions("notifications:read")),
+    db: Session = Depends(get_db),
+) -> EmailDeliveryConfigResponse:
+    return get_email_config_response(db, organization_id=current_user.organization_id)
+
+
+@router.put("/email-config", response_model=EmailDeliveryConfigResponse)
+def put_email_config(
+    payload: EmailDeliveryConfigUpdate,
+    current_user: User = Depends(require_permissions("notifications:write")),
+    db: Session = Depends(get_db),
+) -> EmailDeliveryConfigResponse:
+    return update_email_config(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.post("/email/dispatch", response_model=EmailDispatchBatchResponse)
+def post_dispatch_emails(
+    current_user: User = Depends(require_permissions("notifications:write")),
+    db: Session = Depends(get_db),
+) -> EmailDispatchBatchResponse:
+    return dispatch_pending_emails(db, organization_id=current_user.organization_id)
+
+
+@router.post("/deliveries/{attempt_id}/retry", response_model=NotificationDeliveryAttemptResponse)
+def post_retry_delivery(
+    attempt_id: str,
+    current_user: User = Depends(require_permissions("notifications:write")),
+    db: Session = Depends(get_db),
+) -> NotificationDeliveryAttemptResponse:
+    return retry_delivery_attempt(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        attempt_id=attempt_id,
     )

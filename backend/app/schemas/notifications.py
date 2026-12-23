@@ -107,3 +107,34 @@ class WebhookDispatchBatchResponse(BaseModel):
     failed_count: int
     skipped_count: int
     attempts: list[NotificationDeliveryAttemptResponse]
+
+
+class EmailDeliveryConfigUpdate(BaseModel):
+    smtp_host: Optional[str] = Field(default=None, max_length=255)
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: Optional[str] = Field(default=None, max_length=255)
+    smtp_password: Optional[str] = Field(default=None, max_length=255)
+    use_tls: bool = True
+    from_address: str = Field(default="alerts@supplysync.local", max_length=255)
+    is_enabled: bool = False
+
+
+class EmailDeliveryConfigResponse(BaseModel):
+    id: str
+    organization_id: str
+    smtp_host: Optional[str]
+    smtp_port: int
+    smtp_username: Optional[str]
+    has_password: bool
+    use_tls: bool
+    from_address: str
+    is_enabled: bool
+    updated_at: datetime
+
+
+class EmailDispatchBatchResponse(BaseModel):
+    processed_count: int
+    delivered_count: int
+    failed_count: int
+    skipped_unconfigured_count: int
+    attempts: list[NotificationDeliveryAttemptResponse]
