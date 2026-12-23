@@ -7,12 +7,12 @@ import sys
 from contextvars import ContextVar
 from typing import Any
 
-from pythonjsonlogger import jsonlogger
+from pythonjsonlogger.json import JsonFormatter
 
 correlation_id_ctx: ContextVar[str] = ContextVar("correlation_id", default="-")
 
 
-class CorrelationJsonFormatter(jsonlogger.JsonFormatter):
+class CorrelationJsonFormatter(JsonFormatter):
     """Formats log records as JSON with request correlation metadata."""
 
     def add_fields(
@@ -37,9 +37,11 @@ def configure_logging(level: str = "INFO") -> None:
         "%(asctime)s %(level)s %(logger)s %(message)s"
     )
     handler.setFormatter(formatter)
-
     root.handlers.clear()
     root.addHandler(handler)
 
     for noisy in ("uvicorn.access",):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+setup_logging = configure_logging

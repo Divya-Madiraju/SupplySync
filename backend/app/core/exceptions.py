@@ -53,7 +53,11 @@ class AuthorizationError(SupplySyncError):
 
 
 class ValidationDomainError(SupplySyncError):
-    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    status_code = (
+        status.HTTP_422_UNPROCESSABLE_CONTENT
+        if "HTTP_422_UNPROCESSABLE_CONTENT" in dir(status)
+        else status.HTTP_422_UNPROCESSABLE_ENTITY
+    )
     error_code = "domain_validation_error"
 
 
