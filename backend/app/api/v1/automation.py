@@ -29,8 +29,11 @@ from app.services.job_queue_service import (
 from app.services.scheduled_report_service import (
     create_scheduled_report,
     delete_scheduled_report,
+    enqueue_due_reports,
+    get_report_run_csv,
     list_report_runs,
     list_scheduled_reports,
+    run_scheduled_report,
     update_scheduled_report,
 )
 from app.services.worker_service import process_pending_jobs
@@ -181,6 +184,16 @@ def remove_scheduled_report(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/reports/run-due", response_model=list[BackgroundJobResponse])
+def trigger_due_reports(
+    current_user: User = Depends(require_permissions("automation:write")),
+    db: Session = Depends(get_db),
+) -> list[BackgroundJobResponse]:
+    return enqueue_due_reports(
+        db, organization_id=current_user.organization_id, actor=current_user
+    )
+
+
 @router.get("/reports/runs", response_model=list[ScheduledReportRunResponse])
 def get_scheduled_report_runs(
     report_config_id: str | None = Query(default=None),
@@ -191,4 +204,35 @@ def get_scheduled_report_runs(
         db,
         organization_id=current_user.organization_id,
         report_config_id=report_config_id,
+    )
+
+
+@router.get("/reports/runs/{run_id}/export")
+def export_report_run_csv(
+    run_id: str,
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> Response:
+    filename, csv_content = get_report_run_csv(
+        db, organization_id=current_user.organization_id, run_id=run_id
+    )
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/reports/{report_id}/run", response_model=ScheduledReportRunResponse)
+def execute_report_now(
+    report_id: str,
+    current_user: User = Depends(require_permissions("automation:write")),
+    db: Session = Depends(get_db),
+) -> ScheduledReportRunResponse:
+    return run_scheduled_report(
+        db,
+        organization_id=current_user.organization_id,
+        report_id=report_id,
+        actor=current_user,
+        triggered_by="manual",
     )
