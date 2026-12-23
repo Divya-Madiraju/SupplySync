@@ -221,3 +221,33 @@ class ProcurementIntelligenceResponse(BaseModel):
     purchase_recommendations: list[PurchaseRecommendationItem]
     supplier_rankings: list[SupplierPriceComparisonItem]
     cost_anomalies: list[ProcurementCostAnomaly]
+
+
+class AnomalyAlertUpdate(BaseModel):
+    status: str = Field(pattern="^(open|investigating|resolved|dismissed)$")
+    investigation_notes: Optional[str] = None
+
+
+class AnomalyAlertResponse(BaseModel):
+    id: str
+    organization_id: str
+    domain: str
+    entity_type: str
+    entity_id: str
+    anomaly_type: str
+    severity: str
+    anomaly_score: float
+    detection_method: str
+    explanation: str
+    evidence: dict[str, Any]
+    status: str
+    investigation_notes: Optional[str]
+    detected_at: datetime
+    resolved_at: Optional[datetime]
+
+
+class AnomalyScanResponse(BaseModel):
+    newly_detected_count: int
+    total_open_alerts: int
+    runtime_backend: str
+    alerts: list[AnomalyAlertResponse]

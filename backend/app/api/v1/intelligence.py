@@ -9,6 +9,9 @@ from app.core.database import get_db
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.intelligence import (
+    AnomalyAlertResponse,
+    AnomalyAlertUpdate,
+    AnomalyScanResponse,
     DelayPredictionRequest,
     DelayPredictionResponse,
     DemandForecastRequest,
@@ -18,6 +21,11 @@ from app.schemas.intelligence import (
     SupplierRiskAssessmentResponse,
     SupplierRiskEvaluateRequest,
     SupplyChainRiskSummaryResponse,
+)
+from app.services.ml_anomaly_service import (
+    list_anomaly_alerts,
+    run_anomaly_detection_scan,
+    update_anomaly_investigation,
 )
 from app.services.ml_delay_service import list_delay_predictions, predict_shipment_delay
 from app.services.ml_forecasting_service import generate_demand_forecast, list_demand_forecasts
@@ -164,4 +172,47 @@ def get_procurement_intelligence(
 ) -> ProcurementIntelligenceResponse:
     return compute_procurement_intelligence(
         db, organization_id=current_user.organization_id
+    )
+
+
+@router.post("/anomalies/scan", response_model=AnomalyScanResponse)
+def scan_anomalies(
+    current_user: User = Depends(require_permissions("analytics:write")),
+    db: Session = Depends(get_db),
+) -> AnomalyScanResponse:
+    return run_anomaly_detection_scan(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+    )
+
+
+@router.get("/anomalies", response_model=list[AnomalyAlertResponse])
+def get_anomaly_alerts(
+    status_filter: str | None = Query(default=None, alias="status"),
+    domain: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("analytics:read")),
+    db: Session = Depends(get_db),
+) -> list[AnomalyAlertResponse]:
+    return list_anomaly_alerts(
+        db,
+        organization_id=current_user.organization_id,
+        status=status_filter,
+        domain=domain,
+    )
+
+
+@router.patch("/anomalies/{alert_id}", response_model=AnomalyAlertResponse)
+def patch_anomaly_alert(
+    alert_id: str,
+    payload: AnomalyAlertUpdate,
+    current_user: User = Depends(require_permissions("analytics:write")),
+    db: Session = Depends(get_db),
+) -> AnomalyAlertResponse:
+    return update_anomaly_investigation(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        alert_id=alert_id,
+        payload=payload,
     )

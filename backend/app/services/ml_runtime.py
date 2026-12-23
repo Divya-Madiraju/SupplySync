@@ -276,3 +276,42 @@ def compute_binary_classification_metrics(
     else:
         roc_auc = 0.5
     return round(accuracy, 4), round(f1, 4), round(roc_auc, 4)
+
+
+def score_isolation_forest_outliers(X: np.ndarray, contamination: float = 0.15) -> tuple[np.ndarray, str]:
+    """Compute multivariate anomaly scores in [0, 1] via IsolationForest with NumPy MAD fallback."""
+    if len(X) < 3:
+        return np.zeros(len(X), dtype=float), "insufficient_samples"
+
+    if _should_use_sklearn():
+        try:
+            from sklearn.ensemble import IsolationForest
+
+            iso = IsolationForest(
+                n_estimators=100,
+                contamination=min(0.45, max(0.05, contamination)),
+                random_state=42,
+            )
+            iso.fit(X)
+            # decision_function gives positive for inliers, negative for outliers; map to [0, 1]
+            raw = -iso.decision_function(X)
+            min_r, max_r = float(np.min(raw)), float(np.max(raw))
+            if max_r - min_r > 1e-9:
+                norm = (raw - min_r) / (max_r - min_r)
+            else:
+                norm = np.zeros(len(X), dtype=float)
+            preds = iso.predict(X)
+            scores = np.where(preds == -1, np.maximum(norm, 0.72), norm * 0.65)
+            return np.round(scores, 4), "scikit-learn:isolation_forest"
+        except OSError:
+            pass
+
+    # Robust multivariate distance via median + MAD z-scores across features
+    med = np.median(X, axis=0)
+    mad = np.median(np.abs(X - med), axis=0)
+    std = np.std(X, axis=0)
+    scale = np.where(mad > 1e-6, mad * 1.4826, np.where(std > 1e-6, std, 1.0))
+    z_mat = np.abs(X - med) / scale
+    max_z = np.max(z_mat, axis=1)
+    scores = 1.0 - np.exp(-np.maximum(0.0, max_z - 0.5) / 2.2)
+    return np.round(scores, 4), "numpy:robust_mad_forest"
