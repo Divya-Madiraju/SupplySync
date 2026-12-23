@@ -12,6 +12,7 @@ from app.schemas.automation import (
     BackgroundJobEnqueue,
     BackgroundJobResponse,
     JobQueueSummary,
+    ObservabilitySummaryResponse,
     ScheduledReportCreate,
     ScheduledReportResponse,
     ScheduledReportRunResponse,
@@ -26,6 +27,10 @@ from app.services.job_queue_service import (
     recover_stale_jobs,
     retry_dead_letter_job,
 )
+from app.services.observability_service import (
+    get_observability_summary,
+    render_prometheus_metrics,
+)
 from app.services.scheduled_report_service import (
     create_scheduled_report,
     delete_scheduled_report,
@@ -39,6 +44,26 @@ from app.services.scheduled_report_service import (
 from app.services.worker_service import process_pending_jobs
 
 router = APIRouter(prefix="/automation")
+metrics_router = APIRouter()
+
+
+@metrics_router.get("/metrics")
+def get_prometheus_metrics(
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> Response:
+    payload, content_type = render_prometheus_metrics(
+        db, organization_id=current_user.organization_id
+    )
+    return Response(content=payload, media_type=content_type)
+
+
+@router.get("/observability", response_model=ObservabilitySummaryResponse)
+def get_automation_observability(
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> ObservabilitySummaryResponse:
+    return get_observability_summary(db, organization_id=current_user.organization_id)
 
 
 @router.get("/jobs/summary", response_model=JobQueueSummary)
