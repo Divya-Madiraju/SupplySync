@@ -251,3 +251,57 @@ class AnomalyScanResponse(BaseModel):
     total_open_alerts: int
     runtime_backend: str
     alerts: list[AnomalyAlertResponse]
+
+
+class WarehouseEnergyInput(BaseModel):
+    warehouse_id: str
+    imported_kwh: float = Field(ge=0.0)
+
+
+class SustainabilityEvaluateRequest(BaseModel):
+    report_name: str = Field(default="Supply Chain Carbon Assessment", min_length=2, max_length=140)
+    warehouse_energy_imports: list[WarehouseEnergyInput] = Field(default_factory=list)
+
+
+class RouteEmissionMetric(BaseModel):
+    route_id: str
+    route_code: str
+    route_name: str
+    distance_km: float
+    estimated_co2e_kg: float
+    is_optimized: bool
+    potential_savings_kg: float
+
+
+class WarehouseEmissionMetric(BaseModel):
+    warehouse_id: str
+    warehouse_code: str
+    warehouse_name: str
+    energy_kwh: float
+    data_source: str
+    estimated_co2e_kg: float
+
+
+class SustainableSupplierMetric(BaseModel):
+    supplier_id: str
+    supplier_name: str
+    compliance_status: str
+    sustainability_score: float
+    estimated_shipment_co2e_kg: float
+    rating_tier: str
+
+
+class SustainabilityReportResponse(BaseModel):
+    id: str
+    organization_id: str
+    report_name: str
+    transport_co2e_kg: float
+    warehouse_co2e_kg: float
+    total_co2e_kg: float
+    avg_fuel_efficiency_km_per_l: float
+    emission_factors_used: dict[str, float]
+    methodology_disclosure: str
+    route_comparisons: list[RouteEmissionMetric]
+    warehouse_emissions: list[WarehouseEmissionMetric]
+    supplier_scores: list[SustainableSupplierMetric]
+    created_at: datetime

@@ -49,6 +49,7 @@ from app.models.intelligence import (
     DelayPredictionRecord,
     DemandForecastResult,
     RiskAssessmentRecord,
+    SustainabilityReportRecord,
 )
 from app.models.network import (
     DistributionCenterProfile,
@@ -221,4 +222,5 @@ __all__ = [
     "DelayPredictionRecord",
     "RiskAssessmentRecord",
     "AnomalyDetectionAlert",
+    "SustainabilityReportRecord",
 ]
