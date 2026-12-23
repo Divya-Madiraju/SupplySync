@@ -1,0 +1,75 @@
+"""Pydantic schemas for Enterprise Business Intelligence & KPI Snapshots."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class RiskIndicatorsSummary(BaseModel):
+    delayed_shipments: int
+    open_capa_requests: int
+    open_compliance_violations: int
+    open_cold_chain_excursions: int
+    active_product_recalls: int
+    low_stock_skus: int
+
+
+class ExecutiveBiOverviewResponse(BaseModel):
+    total_suppliers: int
+    active_suppliers: int
+    total_purchase_orders: int
+    pending_purchase_orders: int
+    total_shipments: int
+    in_transit_shipments: int
+    delayed_shipments: int
+    on_time_delivery_pct: float
+    avg_delivery_hours: Optional[float] = None
+    warehouse_utilization_pct: float
+    inventory_turnover_ratio: float
+    procurement_expenditure: Decimal
+    logistics_expenditure: Decimal
+    risk_indicators: RiskIndicatorsSummary
+    shipment_status_breakdown: dict[str, int]
+
+
+class CustomDashboardCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    description: Optional[str] = Field(default=None, max_length=255)
+    layout: dict[str, Any] = Field(default_factory=dict)
+    filters: dict[str, Any] = Field(default_factory=dict)
+    is_default: bool = False
+
+
+class CustomDashboardResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    name: str
+    description: Optional[str]
+    layout: dict[str, Any]
+    filters: dict[str, Any]
+    is_default: bool
+    created_at: datetime
+
+
+class KpiSnapshotCreate(BaseModel):
+    snapshot_name: str = Field(min_length=2, max_length=120)
+    period_start: Optional[date] = None
+    period_end: Optional[date] = None
+    warehouse_id: Optional[str] = None
+    supplier_id: Optional[str] = None
+
+
+class KpiSnapshotResponse(BaseModel):
+    id: str
+    organization_id: str
+    snapshot_name: str
+    period_start: Optional[date]
+    period_end: Optional[date]
+    metrics: dict[str, Any]
+    captured_at: datetime
