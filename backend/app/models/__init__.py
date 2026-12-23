@@ -130,6 +130,7 @@ from app.models.warehouse_inventory import (
 from app.models.workflows import WorkflowDefinition, WorkflowInstance, WorkflowStepAction
 from app.models.automation import BackgroundJobRecord, ScheduledReportConfig, ScheduledReportRun
 from app.models.order import CustomerOrder, CustomerOrderItem
+from app.models.sop import ScenarioSimulation, ScenarioSimulationResult
 
 __all__ = [
     "Organization",
@@ -249,4 +250,6 @@ __all__ = [
     "ScheduledReportRun",
     "CustomerOrder",
     "CustomerOrderItem",
+    "ScenarioSimulation",
+    "ScenarioSimulationResult",
 ]

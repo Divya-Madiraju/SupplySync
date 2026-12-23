@@ -33,6 +33,7 @@ from app.api.v1.warehouses import router as warehouses_router
 from app.api.v1.automation import metrics_router, router as automation_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.search import router as search_router
+from app.api.v1.sop import router as sop_router
 from app.api.v1.workflows import router as workflows_router
 
 api_v1_router = APIRouter()
@@ -69,3 +70,4 @@ api_v1_router.include_router(automation_router, tags=["Automation Engine & Jobs"
 api_v1_router.include_router(metrics_router, tags=["Observability & Prometheus Metrics"])
 api_v1_router.include_router(orders_router, tags=["Customer Orders & Allocation"])
 api_v1_router.include_router(search_router, tags=["Global Search"])
+api_v1_router.include_router(sop_router, tags=["S&OP & Scenario Simulation"])
