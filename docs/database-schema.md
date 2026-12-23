@@ -4,7 +4,7 @@ SupplySync uses PostgreSQL as its primary relational database, managed via SQLAl
 
 > **PostgreSQL Constraint Note**: `alembic_version.version_num` uses `VARCHAR(32)` in PostgreSQL, so all Alembic revision IDs must be `<= 32` characters.
 
-## Migration Chain (`0001` – `0039`)
+## Migration Chain (`0001` – `0045`)
 
 | Revision File | Phase | Domain Coverage |
 |---|---|---|
@@ -47,6 +47,12 @@ SupplySync uses PostgreSQL as its primary relational database, managed via SQLAl
 | `0037_product_recalls.py` | Phase 4 | `product_recalls`, `recall_batch_impacts`, `recall_notifications` |
 | `0038_cold_chain_monitoring.py` | Phase 4 | `cold_chain_profiles`, `temperature_readings`, `temperature_excursion_alerts` |
 | `0039_distribution_network.py` | Phase 4 | `distribution_zones`, `distribution_center_profiles`, `network_transfer_plans` |
+| `0040_bi_analytics_snapshots.py` | Phase 5 | `custom_dashboard_configs`, `kpi_snapshots` |
+| `0041_ml_intelligence_models.py` | Phase 5 | `demand_forecast_results` (includes `uses_synthetic_baseline` disclosure & MAE/RMSE/MAPE metrics) |
+| `0042_ml_delay_prediction.py` | Phase 5 | `delay_prediction_records` (delay probability, Accuracy/F1/ROC-AUC, factor weights) |
+| `0043_ml_risk_assessments.py` | Phase 5 | `risk_assessment_records` (5-dimension supplier & network risk assessments) |
+| `0044_ml_anomaly_alerts.py` | Phase 5 | `anomaly_detection_alerts` (multi-domain anomaly & investigation workflow) |
+| `0045_ml_sustainability.py` | Phase 5 | `sustainability_reports` (transport/warehouse GHG emissions & methodology disclosure) |
 
 ## Tenant Isolation & Security Model
 
