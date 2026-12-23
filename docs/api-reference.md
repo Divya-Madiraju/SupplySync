@@ -72,3 +72,24 @@ Base prefix: `/api/v1` (except `/api/v1/health` and `/api/v1/ready` health probe
   - `GET /intelligence/procurement` *(reorder timing/quantities, composite supplier ranking & PO cost anomaly detection)*
   - `POST /intelligence/anomalies/scan`, `GET /intelligence/anomalies`, `PATCH /intelligence/anomalies/{alert_id}` *(IsolationForest + rule/z-score detectors & investigation workflow)*
   - `POST/GET /intelligence/sustainability` *(transport & Scope 2 warehouse GHG emissions with DEFRA/EPA factor disclosure)*
+
+## Phase 6 Monitoring, Notifications, Workflows & Automation Engine
+
+- **Monitoring & Alert Rules (`monitoring.py`)**:
+  - `GET/POST /monitoring/rules`, `PATCH/DELETE /monitoring/rules/{rule_id}`
+  - `POST /monitoring/evaluate` *(evaluates enabled domain rules with cooldown deduplication & notification emission)*
+  - `GET /monitoring/events`
+- **Notifications, Webhooks & Email (`notifications.py`)**:
+  - `GET/POST /notifications`, `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all`
+  - `GET/PUT /notifications/preferences`
+  - `GET/POST /notifications/webhooks`, `PATCH/DELETE /notifications/webhooks/{id}`, `POST /notifications/webhooks/{id}/test`, `POST /notifications/webhooks/dispatch`
+  - `GET/PUT /notifications/email-config`, `POST /notifications/email/dispatch`
+  - `GET /notifications/deliveries`, `POST /notifications/deliveries/{attempt_id}/retry`
+- **Approval Workflows (`workflows.py`)**:
+  - `GET/POST /workflows/definitions`, `GET/POST /workflows/instances`, `GET /workflows/instances/{id}`, `POST /workflows/instances/{id}/transition`
+  - `GET /workflows/purchase-orders/{po_id}`, `POST /workflows/purchase-orders/{po_id}/submit|approve|reject|return|cancel`
+  - `GET /workflows/contracts/{contract_id}`, `POST /workflows/contracts/{contract_id}/submit|approve|reject|return|cancel`
+- **Automation Jobs, Scheduled Reports & Observability (`automation.py`)**:
+  - `GET/POST /automation/jobs`, `GET /automation/jobs/summary`, `GET /automation/jobs/{job_id}`, `POST /automation/jobs/{job_id}/retry`, `POST /automation/jobs/process`, `POST /automation/jobs/recover-stale`
+  - `GET/POST /automation/reports`, `PATCH/DELETE /automation/reports/{report_id}`, `POST /automation/reports/{report_id}/run`, `POST /automation/reports/run-due`, `GET /automation/reports/runs`, `GET /automation/reports/runs/{run_id}/export`
+  - `GET /automation/observability`, `GET /metrics` *(Prometheus exposition requiring `automation:read`)*
