@@ -77,3 +77,43 @@ class NotificationDeliveryAttempt(Base, TenantMixin):
     completed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class WebhookEndpoint(Base, TimestampMixin, TenantMixin):
+    """Tenant webhook subscription with HMAC-SHA256 payload signing and health counters."""
+
+    __tablename__ = "webhook_endpoints"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    secret_hmac: Mapped[str] = mapped_column(String(128), nullable=False)
+    subscribed_domains_json: Mapped[str] = mapped_column(Text, nullable=False, default='["*"]')
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    failure_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_success_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_failure_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class EmailDeliveryConfig(Base, TimestampMixin, TenantMixin):
+    """Optional organization-level SMTP / email delivery integration configuration."""
+
+    __tablename__ = "email_delivery_configs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    smtp_host: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    smtp_port: Mapped[int] = mapped_column(Integer, nullable=False, default=587)
+    smtp_username: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    smtp_password: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    use_tls: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    from_address: Mapped[str] = mapped_column(
+        String(255), nullable=False, default="alerts@supplysync.local"
+    )
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

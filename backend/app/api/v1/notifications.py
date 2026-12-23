@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,6 +14,10 @@ from app.schemas.notifications import (
     NotificationPreferenceResponse,
     NotificationPreferenceUpdate,
     NotificationResponse,
+    WebhookDispatchBatchResponse,
+    WebhookEndpointCreate,
+    WebhookEndpointResponse,
+    WebhookEndpointUpdate,
 )
 from app.services.notification_service import (
     _msg_to_response,
@@ -25,6 +29,14 @@ from app.services.notification_service import (
     mark_all_notifications_read,
     mark_notification_read,
     update_preference,
+)
+from app.services.webhook_dispatch_service import (
+    create_webhook_endpoint,
+    delete_webhook_endpoint,
+    dispatch_pending_webhooks,
+    list_webhook_endpoints,
+    send_webhook_test_ping,
+    update_webhook_endpoint,
 )
 
 router = APIRouter(prefix="/notifications")
@@ -137,4 +149,79 @@ def get_deliveries(
         organization_id=current_user.organization_id,
         channel=channel,
         status_filter=status_filter,
+    )
+
+
+@router.get("/webhooks", response_model=list[WebhookEndpointResponse])
+def get_webhooks(
+    current_user: User = Depends(require_permissions("notifications:read")),
+    db: Session = Depends(get_db),
+) -> list[WebhookEndpointResponse]:
+    return list_webhook_endpoints(db, organization_id=current_user.organization_id)
+
+
+@router.post("/webhooks", response_model=WebhookEndpointResponse, status_code=status.HTTP_201_CREATED)
+def post_webhook(
+    payload: WebhookEndpointCreate,
+    current_user: User = Depends(require_permissions("notifications:write")),
+    db: Session = Depends(get_db),
+) -> WebhookEndpointResponse:
+    return create_webhook_endpoint(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.patch("/webhooks/{webhook_id}", response_model=WebhookEndpointResponse)
+def patch_webhook(
+    webhook_id: str,
+    payload: WebhookEndpointUpdate,
+    current_user: User = Depends(require_permissions("notifications:write")),
+    db: Session = Depends(get_db),
+) -> WebhookEndpointResponse:
+    return update_webhook_endpoint(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        webhook_id=webhook_id,
+        payload=payload,
+    )
+
+
+@router.delete("/webhooks/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_webhook(
+    webhook_id: str,
+    current_user: User = Depends(require_permissions("notifications:write")),
+    db: Session = Depends(get_db),
+) -> Response:
+    delete_webhook_endpoint(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        webhook_id=webhook_id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/webhooks/dispatch", response_model=WebhookDispatchBatchResponse)
+def post_dispatch_webhooks(
+    current_user: User = Depends(require_permissions("notifications:write")),
+    db: Session = Depends(get_db),
+) -> WebhookDispatchBatchResponse:
+    return dispatch_pending_webhooks(db, organization_id=current_user.organization_id)
+
+
+@router.post("/webhooks/{webhook_id}/test", response_model=NotificationDeliveryAttemptResponse)
+def post_test_webhook(
+    webhook_id: str,
+    current_user: User = Depends(require_permissions("notifications:write")),
+    db: Session = Depends(get_db),
+) -> NotificationDeliveryAttemptResponse:
+    return send_webhook_test_ping(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        webhook_id=webhook_id,
     )
