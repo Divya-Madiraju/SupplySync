@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,12 +13,14 @@ from app.schemas.intelligence import (
     DelayPredictionResponse,
     DemandForecastRequest,
     DemandForecastResponse,
+    InventoryOptimizationResponse,
     SupplierRiskAssessmentResponse,
     SupplierRiskEvaluateRequest,
     SupplyChainRiskSummaryResponse,
 )
 from app.services.ml_delay_service import list_delay_predictions, predict_shipment_delay
 from app.services.ml_forecasting_service import generate_demand_forecast, list_demand_forecasts
+from app.services.ml_optimization_service import compute_inventory_optimization
 from app.services.ml_risk_service import (
     get_supply_chain_vulnerability_summary,
     list_supplier_risk_assessments,
@@ -131,4 +133,23 @@ def get_supply_chain_risk(
 ) -> SupplyChainRiskSummaryResponse:
     return get_supply_chain_vulnerability_summary(
         db, organization_id=current_user.organization_id
+    )
+
+
+@router.get("/inventory-optimization", response_model=InventoryOptimizationResponse)
+def get_inventory_optimization(
+    warehouse_id: str | None = Query(default=None),
+    service_level: float = Query(default=0.95, ge=0.80, le=0.99),
+    holding_rate: float = Query(default=0.22, ge=0.05, le=0.60),
+    fixed_order_cost: float = Query(default=75.0, ge=5.0, le=5000.0),
+    current_user: User = Depends(require_permissions("analytics:read")),
+    db: Session = Depends(get_db),
+) -> InventoryOptimizationResponse:
+    return compute_inventory_optimization(
+        db,
+        organization_id=current_user.organization_id,
+        warehouse_id=warehouse_id,
+        service_level=service_level,
+        holding_rate=holding_rate,
+        fixed_order_cost=fixed_order_cost,
     )

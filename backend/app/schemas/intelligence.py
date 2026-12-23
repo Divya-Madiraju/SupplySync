@@ -128,3 +128,48 @@ class SupplyChainRiskSummaryResponse(BaseModel):
     open_disruption_signals: int
     prioritized_mitigations: list[str]
     supplier_assessments: list[SupplierRiskAssessmentResponse]
+
+
+class InventoryOptimizationItem(BaseModel):
+    inventory_item_id: str
+    warehouse_id: str
+    warehouse_code: str
+    product_id: str
+    sku: str
+    product_name: str
+    current_on_hand: int
+    current_reorder_point: int
+    current_safety_stock: int
+    unit_cost: float
+    estimated_daily_demand: float
+    demand_std_dev: float
+    recommended_safety_stock: int
+    recommended_reorder_point: int
+    recommended_eoq: int
+    annual_carrying_cost: float
+    shortage_risk_score: float
+    overstock_excess_units: int
+    stock_status_action: str
+    recommendation_note: str
+
+
+class WarehouseRebalanceSuggestion(BaseModel):
+    from_warehouse_id: str
+    to_warehouse_id: str
+    product_id: str
+    sku: str
+    suggested_transfer_qty: int
+    rationale: str
+
+
+class InventoryOptimizationResponse(BaseModel):
+    service_level_target: float
+    holding_cost_rate: float
+    fixed_order_cost: float
+    total_items_analyzed: int
+    reorder_now_count: int
+    overstock_items_count: int
+    total_annual_carrying_cost: float
+    estimated_holding_savings: float
+    items: list[InventoryOptimizationItem]
+    rebalance_suggestions: list[WarehouseRebalanceSuggestion]
