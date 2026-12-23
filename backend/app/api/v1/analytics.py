@@ -16,12 +16,14 @@ from app.schemas.analytics import (
     ExecutiveBiOverviewResponse,
     KpiSnapshotCreate,
     KpiSnapshotResponse,
+    SupplierAnalyticsComparisonResponse,
 )
 from app.services.analytics_service import (
     create_custom_dashboard,
     create_kpi_snapshot,
     export_overview_csv,
     get_executive_bi_overview,
+    get_supplier_comparative_analytics,
     list_custom_dashboards,
     list_kpi_snapshots,
 )
@@ -114,4 +116,21 @@ def post_snapshot(
         organization_id=current_user.organization_id,
         actor=current_user,
         payload=payload,
+    )
+
+
+@router.get("/suppliers", response_model=SupplierAnalyticsComparisonResponse)
+def get_supplier_analytics(
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    category: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("analytics:read")),
+    db: Session = Depends(get_db),
+) -> SupplierAnalyticsComparisonResponse:
+    return get_supplier_comparative_analytics(
+        db,
+        organization_id=current_user.organization_id,
+        start_date=start_date,
+        end_date=end_date,
+        category=category,
     )

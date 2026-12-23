@@ -15,11 +15,12 @@ from app.models.analytics import CustomDashboardConfig, KpiSnapshot
 from app.models.auth import User
 from app.models.coldchain import TemperatureExcursionAlert
 from app.models.compliance import ComplianceViolation
+from app.models.contract import ContractSLAMetric
 from app.models.freight import FreightInvoice, TransportationExpense
 from app.models.procurement import PurchaseOrder
-from app.models.quality import CorrectiveActionRequest
+from app.models.quality import CorrectiveActionRequest, QualityInspection
 from app.models.shipment import Shipment
-from app.models.supplier import Supplier
+from app.models.supplier import Supplier, SupplierContract
 from app.models.traceability import ProductRecall
 from app.models.warehouse_inventory import InventoryItem, StockMovement, Warehouse
 from app.schemas.analytics import (
@@ -29,6 +30,8 @@ from app.schemas.analytics import (
     KpiSnapshotCreate,
     KpiSnapshotResponse,
     RiskIndicatorsSummary,
+    SupplierAnalyticsComparisonResponse,
+    SupplierComparisonMetric,
 )
 from app.services.auth_service import record_audit_event
 
@@ -80,7 +83,12 @@ def get_executive_bi_overview(
             | (Shipment.destination_warehouse_id == warehouse_id)
         )
     if supplier_id:
-        shp_stmt = shp_stmt.where(Shipment.supplier_id == supplier_id)
+        po_ids = [p.id for p in pos]
+        shp_stmt = (
+            shp_stmt.where(Shipment.purchase_order_id.in_(po_ids))
+            if po_ids
+            else shp_stmt.where(Shipment.id.is_(None))
+        )
     shipments = [
         s
         for s in db.execute(shp_stmt).scalars().all()
@@ -371,4 +379,136 @@ def create_kpi_snapshot(
         period_end=snap.period_end,
         metrics=json.loads(snap.metrics_json),
         captured_at=snap.captured_at,
+    )
+
+
+def get_supplier_comparative_analytics(
+    db: Session,
+    *,
+    organization_id: str,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    category: str | None = None,
+) -> SupplierAnalyticsComparisonResponse:
+    sup_stmt = select(Supplier).where(Supplier.organization_id == organization_id)
+    if category:
+        sup_stmt = sup_stmt.where(Supplier.category == category)
+    suppliers = db.execute(sup_stmt.order_by(Supplier.name.asc())).scalars().all()
+
+    all_pos = (
+        db.execute(select(PurchaseOrder).where(PurchaseOrder.organization_id == organization_id))
+        .scalars()
+        .all()
+    )
+    pos = [p for p in all_pos if _in_date_range(p.order_date, start_date, end_date)]
+    po_supplier_map = {p.id: p.supplier_id for p in all_pos}
+    shipments = [
+        s
+        for s in db.execute(select(Shipment).where(Shipment.organization_id == organization_id))
+        .scalars()
+        .all()
+        if _in_date_range(s.created_at, start_date, end_date)
+    ]
+    inspections = [
+        q
+        for q in db.execute(
+            select(QualityInspection).where(QualityInspection.organization_id == organization_id)
+        )
+        .scalars()
+        .all()
+        if _in_date_range(q.inspected_at, start_date, end_date)
+    ]
+    contracts = (
+        db.execute(
+            select(SupplierContract).where(SupplierContract.organization_id == organization_id)
+        )
+        .scalars()
+        .all()
+    )
+    sla_metrics = (
+        db.execute(
+            select(ContractSLAMetric).where(ContractSLAMetric.organization_id == organization_id)
+        )
+        .scalars()
+        .all()
+    )
+
+    contract_supplier_map = {c.id: c.supplier_id for c in contracts}
+    rows: list[SupplierComparisonMetric] = []
+
+    for s in suppliers:
+        s_pos = [p for p in pos if p.supplier_id == s.id and p.status != "cancelled"]
+        s_shps = [
+            sh
+            for sh in shipments
+            if po_supplier_map.get(sh.purchase_order_id) == s.id and sh.status != "cancelled"
+        ]
+        delayed = [sh for sh in s_shps if sh.status == "delayed"]
+
+        delay_hours: list[float] = []
+        for sh in s_shps:
+            est = _ensure_utc(sh.expected_delivery_at)
+            act = _ensure_utc(sh.actual_delivery_at)
+            if est and act and act > est:
+                delay_hours.append((act - est).total_seconds() / 3600.0)
+        avg_delay = round(sum(delay_hours) / len(delay_hours), 2) if delay_hours else 0.0
+        otd_pct = (
+            round(((len(s_shps) - len(delayed)) / len(s_shps)) * 100.0, 2) if s_shps else 100.0
+        )
+
+        s_insps = [q for q in inspections if q.supplier_id == s.id]
+        insp_qty = sum(q.inspected_quantity for q in s_insps)
+        rej_qty = sum(q.rejected_quantity for q in s_insps)
+        defect_pct = round((rej_qty / insp_qty) * 100.0, 2) if insp_qty > 0 else 0.0
+
+        s_slas = [m for m in sla_metrics if contract_supplier_map.get(m.contract_id) == s.id]
+        breaches = sum(1 for m in s_slas if m.is_breach)
+        sla_pct = (
+            round(((len(s_slas) - breaches) / len(s_slas)) * 100.0, 2) if s_slas else 100.0
+        )
+
+        composite = round(
+            0.45 * otd_pct + 0.30 * max(0.0, 100.0 - defect_pct) + 0.25 * sla_pct, 2
+        )
+
+        rows.append(
+            SupplierComparisonMetric(
+                supplier_id=s.id,
+                code=s.code,
+                name=s.name,
+                category=s.category,
+                country=s.country,
+                risk_level=s.risk_level,
+                compliance_status=s.compliance_status,
+                total_orders=len(s_pos),
+                total_spend=sum((p.total_amount for p in s_pos), Decimal("0.00")),
+                shipment_count=len(s_shps),
+                delayed_shipments=len(delayed),
+                on_time_delivery_pct=otd_pct,
+                avg_delivery_delay_hours=avg_delay,
+                inspected_units=insp_qty,
+                rejected_units=rej_qty,
+                defect_rate_pct=defect_pct,
+                sla_observations=len(s_slas),
+                sla_breaches=breaches,
+                sla_compliance_pct=sla_pct,
+                composite_reliability_score=composite,
+            )
+        )
+
+    rows.sort(key=lambda r: r.composite_reliability_score, reverse=True)
+    avg_otd = round(sum(r.on_time_delivery_pct for r in rows) / len(rows), 2) if rows else 100.0
+    avg_def = round(sum(r.defect_rate_pct for r in rows) / len(rows), 2) if rows else 0.0
+    top_performers = [r.name for r in rows if r.composite_reliability_score >= 90.0][:5]
+    delay_risk = [
+        r.name for r in rows if r.delayed_shipments > 0 or r.on_time_delivery_pct < 85.0
+    ]
+
+    return SupplierAnalyticsComparisonResponse(
+        total_suppliers=len(rows),
+        avg_on_time_pct=avg_otd,
+        avg_defect_rate_pct=avg_def,
+        top_performers=top_performers,
+        delay_risk_suppliers=delay_risk,
+        suppliers=rows,
     )
