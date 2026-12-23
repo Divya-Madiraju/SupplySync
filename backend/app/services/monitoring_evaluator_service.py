@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
@@ -26,6 +27,7 @@ from app.schemas.monitoring import MonitoringEvaluateResponse
 from app.services.alert_rule_service import event_to_response
 from app.services.analytics_service import get_supplier_comparative_analytics
 from app.services.auth_service import record_audit_event
+from app.services.notification_service import emit_notification
 
 logger = logging.getLogger("supplysync.monitoring")
 
@@ -507,6 +509,21 @@ def evaluate_alert_rules(
             db.flush()
             triggered_rows.append(ev)
             rule_fired = True
+            if dispatch_notifications:
+                channels = json.loads(rule.channels_json)
+                msg = emit_notification(
+                    db,
+                    organization_id=organization_id,
+                    domain=rule.domain,
+                    severity=rule.severity,
+                    title=title,
+                    message=message,
+                    channels=channels,
+                    alert_event_id=ev.id,
+                    metadata={"entity_type": entity_type, "entity_id": entity_id, "rule_id": rule.id},
+                )
+                if msg is not None:
+                    notifications_queued += 1
 
         if rule_fired:
             rule.last_triggered_at = now

@@ -52,6 +52,11 @@ from app.models.intelligence import (
     SustainabilityReportRecord,
 )
 from app.models.monitoring import AlertEvaluationEvent, AlertRule
+from app.models.notifications import (
+    NotificationDeliveryAttempt,
+    NotificationMessage,
+    NotificationPreference,
+)
 from app.models.network import (
     DistributionCenterProfile,
     DistributionZone,
@@ -226,4 +231,7 @@ __all__ = [
     "SustainabilityReportRecord",
     "AlertRule",
     "AlertEvaluationEvent",
+    "NotificationPreference",
+    "NotificationMessage",
+    "NotificationDeliveryAttempt",
 ]
