@@ -9,11 +9,17 @@ from app.core.database import get_db
 from app.core.security import require_permissions
 from app.models.auth import User
 from app.schemas.workflows import (
+    WorkflowCommentRequest,
     WorkflowDefinitionCreate,
     WorkflowDefinitionResponse,
     WorkflowInstanceCreate,
     WorkflowInstanceResponse,
     WorkflowTransitionRequest,
+)
+from app.services.po_workflow_service import (
+    get_purchase_order_workflow,
+    submit_purchase_order_workflow,
+    transition_purchase_order_workflow,
 )
 from app.services.workflow_service import (
     create_or_update_definition,
@@ -114,4 +120,97 @@ def post_workflow_transition(
         actor=current_user,
         instance_id=instance_id,
         payload=payload,
+    )
+
+
+@router.get("/purchase-orders/{po_id}", response_model=WorkflowInstanceResponse)
+def get_po_workflow(
+    po_id: str,
+    current_user: User = Depends(require_permissions("procurement:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return get_purchase_order_workflow(db, organization_id=current_user.organization_id, po_id=po_id)
+
+
+@router.post("/purchase-orders/{po_id}/submit", response_model=WorkflowInstanceResponse)
+def submit_po_workflow(
+    po_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("procurement:write")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return submit_purchase_order_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        po_id=po_id,
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.post("/purchase-orders/{po_id}/approve", response_model=WorkflowInstanceResponse)
+def approve_po_workflow(
+    po_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("procurement:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_purchase_order_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        po_id=po_id,
+        action="approve",
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.post("/purchase-orders/{po_id}/reject", response_model=WorkflowInstanceResponse)
+def reject_po_workflow(
+    po_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("procurement:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_purchase_order_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        po_id=po_id,
+        action="reject",
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.post("/purchase-orders/{po_id}/return", response_model=WorkflowInstanceResponse)
+def return_po_workflow(
+    po_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("procurement:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_purchase_order_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        po_id=po_id,
+        action="return",
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.post("/purchase-orders/{po_id}/cancel", response_model=WorkflowInstanceResponse)
+def cancel_po_workflow(
+    po_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("procurement:write")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_purchase_order_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        po_id=po_id,
+        action="cancel",
+        comment=payload.comment if payload else None,
     )

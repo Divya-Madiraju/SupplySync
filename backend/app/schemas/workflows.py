@@ -58,6 +58,10 @@ class WorkflowTransitionRequest(BaseModel):
     comment: Optional[str] = None
 
 
+class WorkflowCommentRequest(BaseModel):
+    comment: Optional[str] = Field(default=None, max_length=500)
+
+
 class WorkflowInstanceResponse(BaseModel):
     id: str
     organization_id: str
