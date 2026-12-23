@@ -160,3 +160,119 @@ def fit_demand_regressor(
     )
     imp = {n: round(float(v), 4) for n, v in zip(feature_names, imp_arr)}
     return fallback, imp, f"numpy:{algorithm}"
+
+
+class NumpyLogisticClassifier:
+    """L2-regularized logistic regression binary classifier in NumPy."""
+
+    def __init__(self, lr: float = 0.25, n_iter: int = 350, l2: float = 0.5) -> None:
+        self.lr = lr
+        self.n_iter = n_iter
+        self.l2 = l2
+        self.weights: np.ndarray | None = None
+        self.bias: float = 0.0
+        self.mean: np.ndarray | None = None
+        self.std: np.ndarray | None = None
+        self.feature_importances_: np.ndarray | None = None
+
+    @staticmethod
+    def _sigmoid(z: np.ndarray) -> np.ndarray:
+        z_clip = np.clip(z, -25.0, 25.0)
+        return 1.0 / (1.0 + np.exp(-z_clip))
+
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "NumpyLogisticClassifier":
+        self.mean = np.mean(X, axis=0)
+        self.std = np.where(np.std(X, axis=0) > 1e-6, np.std(X, axis=0), 1.0)
+        Xn = (X - self.mean) / self.std
+        n, m = Xn.shape
+        w = np.zeros(m, dtype=float)
+        b = 0.0
+        y_f = y.astype(float)
+        for _ in range(self.n_iter):
+            probs = self._sigmoid(Xn @ w + b)
+            err = probs - y_f
+            grad_w = (Xn.T @ err) / max(n, 1) + (self.l2 / max(n, 1)) * w
+            grad_b = float(np.mean(err))
+            w -= self.lr * grad_w
+            b -= self.lr * grad_b
+        self.weights = w
+        self.bias = b
+        abs_w = np.abs(w)
+        denom = float(np.sum(abs_w)) or 1.0
+        self.feature_importances_ = abs_w / denom
+        return self
+
+    def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        assert self.weights is not None and self.mean is not None and self.std is not None
+        Xn = (X - self.mean) / self.std
+        p1 = self._sigmoid(Xn @ self.weights + self.bias)
+        return np.vstack([1.0 - p1, p1]).T
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        return (self.predict_proba(X)[:, 1] >= 0.5).astype(int)
+
+
+def fit_delay_classifier(
+    train_x: np.ndarray,
+    train_y: np.ndarray,
+    feature_names: list[str],
+    algorithm: str = "random_forest",
+) -> tuple[Any, dict[str, float], str]:
+    """Fit binary delay classifier and return standardized feature importances."""
+    if _should_use_sklearn():
+        try:
+            from sklearn.ensemble import RandomForestClassifier
+            from sklearn.linear_model import LogisticRegression
+            from sklearn.pipeline import make_pipeline
+            from sklearn.preprocessing import StandardScaler
+
+            if algorithm == "logistic_regression":
+                pipe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=400, random_state=42))
+                pipe.fit(train_x, train_y)
+                coefs = np.abs(pipe.named_steps["logisticregression"].coef_[0])
+                denom = float(np.sum(coefs)) or 1.0
+                imp = {n: round(float(c / denom), 4) for n, c in zip(feature_names, coefs)}
+                return pipe, imp, "scikit-learn:logistic_regression"
+
+            rf = RandomForestClassifier(
+                n_estimators=80, max_depth=5, min_samples_leaf=2, random_state=42
+            )
+            rf.fit(train_x, train_y)
+            imp = {n: round(float(v), 4) for n, v in zip(feature_names, rf.feature_importances_)}
+            return rf, imp, "scikit-learn:random_forest"
+        except OSError:
+            pass
+
+    clf = NumpyLogisticClassifier()
+    clf.fit(train_x, train_y)
+    imp_arr = (
+        clf.feature_importances_
+        if clf.feature_importances_ is not None
+        else np.zeros(len(feature_names))
+    )
+    imp = {n: round(float(v), 4) for n, v in zip(feature_names, imp_arr)}
+    return clf, imp, f"numpy:logistic_regression"
+
+
+def compute_binary_classification_metrics(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+) -> tuple[float, float, float]:
+    """Compute Accuracy, F1-score, and ROC-AUC cleanly without OpenMP dependencies."""
+    y_pred = (y_prob >= 0.5).astype(int)
+    accuracy = float(np.mean(y_pred == y_true)) if len(y_true) > 0 else 0.0
+    tp = int(np.sum((y_true == 1) & (y_pred == 1)))
+    fp = int(np.sum((y_true == 0) & (y_pred == 1)))
+    fn = int(np.sum((y_true == 1) & (y_pred == 0)))
+    f1 = (2.0 * tp / (2.0 * tp + fp + fn)) if (2 * tp + fp + fn) > 0 else 0.0
+
+    pos = y_prob[y_true == 1]
+    neg = y_prob[y_true == 0]
+    if len(pos) > 0 and len(neg) > 0:
+        wins = 0.0
+        for p in pos:
+            wins += float(np.sum(p > neg)) + 0.5 * float(np.sum(p == neg))
+        roc_auc = wins / (len(pos) * len(neg))
+    else:
+        roc_auc = 0.5
+    return round(accuracy, 4), round(f1, 4), round(roc_auc, 4)
