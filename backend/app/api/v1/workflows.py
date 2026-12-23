@@ -16,6 +16,11 @@ from app.schemas.workflows import (
     WorkflowInstanceResponse,
     WorkflowTransitionRequest,
 )
+from app.services.contract_workflow_service import (
+    get_contract_workflow,
+    submit_contract_workflow,
+    transition_contract_workflow,
+)
 from app.services.po_workflow_service import (
     get_purchase_order_workflow,
     submit_purchase_order_workflow,
@@ -211,6 +216,101 @@ def cancel_po_workflow(
         organization_id=current_user.organization_id,
         actor=current_user,
         po_id=po_id,
+        action="cancel",
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.get("/contracts/{contract_id}", response_model=WorkflowInstanceResponse)
+def get_contract_wf(
+    contract_id: str,
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return get_contract_workflow(
+        db, organization_id=current_user.organization_id, contract_id=contract_id
+    )
+
+
+@router.post("/contracts/{contract_id}/submit", response_model=WorkflowInstanceResponse)
+def submit_contract_wf(
+    contract_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return submit_contract_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.post("/contracts/{contract_id}/approve", response_model=WorkflowInstanceResponse)
+def approve_contract_wf(
+    contract_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_contract_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        action="approve",
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.post("/contracts/{contract_id}/reject", response_model=WorkflowInstanceResponse)
+def reject_contract_wf(
+    contract_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_contract_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        action="reject",
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.post("/contracts/{contract_id}/return", response_model=WorkflowInstanceResponse)
+def return_contract_wf(
+    contract_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("contracts:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_contract_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
+        action="return",
+        comment=payload.comment if payload else None,
+    )
+
+
+@router.post("/contracts/{contract_id}/cancel", response_model=WorkflowInstanceResponse)
+def cancel_contract_wf(
+    contract_id: str,
+    payload: WorkflowCommentRequest | None = None,
+    current_user: User = Depends(require_permissions("contracts:write")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_contract_workflow(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        contract_id=contract_id,
         action="cancel",
         comment=payload.comment if payload else None,
     )
