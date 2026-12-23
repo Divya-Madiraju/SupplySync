@@ -10,6 +10,7 @@ import { ContractDetailsPage } from "./pages/ContractDetailsPage";
 import { ContractsPage } from "./pages/ContractsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeliveriesPage } from "./pages/DeliveriesPage";
+import { DemandForecastingPage } from "./pages/DemandForecastingPage";
 import { DistributionNetworkPage } from "./pages/DistributionNetworkPage";
 import { DriversPage } from "./pages/DriversPage";
 import { FleetPage } from "./pages/FleetPage";
@@ -25,6 +26,7 @@ import { ProductTraceabilityPage } from "./pages/ProductTraceabilityPage";
 import { QualityControlPage } from "./pages/QualityControlPage";
 import { ReturnsPage } from "./pages/ReturnsPage";
 import { ReverseLogisticsPage } from "./pages/ReverseLogisticsPage";
+import { RiskIntelligencePage } from "./pages/RiskIntelligencePage";
 import { RoutePlanningPage } from "./pages/RoutePlanningPage";
 import { ShipmentDetailsPage } from "./pages/ShipmentDetailsPage";
 import { ShipmentsPage } from "./pages/ShipmentsPage";
@@ -57,6 +59,8 @@ const AppRoutes: React.FC = () => {
       <Route element={<AppShell />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/bi" element={<BusinessIntelligencePage />} />
+        <Route path="/ai-forecasting" element={<DemandForecastingPage />} />
+        <Route path="/risk-intelligence" element={<RiskIntelligencePage />} />
         <Route path="/suppliers" element={<SuppliersPage />} />
         <Route path="/procurement" element={<ProcurementPage />} />
         <Route path="/products" element={<ProductsPage />} />
