@@ -14,6 +14,7 @@ from app.schemas.analytics import (
     CustomDashboardCreate,
     CustomDashboardResponse,
     ExecutiveBiOverviewResponse,
+    InventoryBiAnalyticsResponse,
     KpiSnapshotCreate,
     KpiSnapshotResponse,
     ProcurementBiAnalyticsResponse,
@@ -24,6 +25,7 @@ from app.services.analytics_service import (
     create_kpi_snapshot,
     export_overview_csv,
     get_executive_bi_overview,
+    get_inventory_bi_analytics,
     get_procurement_bi_analytics,
     get_supplier_comparative_analytics,
     list_custom_dashboards,
@@ -152,4 +154,21 @@ def get_procurement_analytics(
         start_date=start_date,
         end_date=end_date,
         supplier_id=supplier_id,
+    )
+
+
+@router.get("/inventory", response_model=InventoryBiAnalyticsResponse)
+def get_inventory_analytics(
+    warehouse_id: str | None = Query(default=None),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    current_user: User = Depends(require_permissions("analytics:read")),
+    db: Session = Depends(get_db),
+) -> InventoryBiAnalyticsResponse:
+    return get_inventory_bi_analytics(
+        db,
+        organization_id=current_user.organization_id,
+        warehouse_id=warehouse_id,
+        start_date=start_date,
+        end_date=end_date,
     )

@@ -140,3 +140,44 @@ class ProcurementBiAnalyticsResponse(BaseModel):
     monthly_spend_trend: list[MonthlySpendPoint]
     top_supplier_shares: list[SupplierSpendShare]
     budget_utilization: list[DepartmentBudgetMetric]
+
+
+class WarehouseInventoryBiMetric(BaseModel):
+    warehouse_id: str
+    warehouse_code: str
+    warehouse_name: str
+    region: str | None
+    total_skus: int
+    total_units_on_hand: Decimal
+    total_units_reserved: Decimal
+    inventory_valuation: Decimal
+    capacity_utilization_pct: float
+    low_stock_skus: int
+    overstock_skus: int
+    turnover_ratio: float
+
+
+class ExpiringLotSummary(BaseModel):
+    inventory_item_id: str
+    warehouse_id: str
+    product_id: str
+    lot_number: str | None
+    expiry_date: date
+    days_to_expiry: int
+    quantity_on_hand: Decimal
+    valuation_at_risk: Decimal
+
+
+class InventoryBiAnalyticsResponse(BaseModel):
+    total_inventory_valuation: Decimal
+    total_units_on_hand: Decimal
+    total_units_reserved: Decimal
+    total_sku_positions: int
+    low_stock_count: int
+    overstock_count: int
+    expiring_within_30d_count: int
+    overall_turnover_ratio: float
+    avg_warehouse_utilization_pct: float
+    stock_health_breakdown: dict[str, int]
+    warehouses: list[WarehouseInventoryBiMetric]
+    expiring_lots: list[ExpiringLotSummary]
