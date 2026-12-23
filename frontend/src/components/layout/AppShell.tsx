@@ -25,6 +25,7 @@ import {
   ScanSearch,
   ShieldAlert,
   ShieldCheck,
+  ShoppingCart,
   Thermometer,
   TrendingUp,
   Truck,
@@ -64,6 +65,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: "Supply & Procurement",
     items: [
+      { to: "/orders", label: "Customer Orders", icon: ShoppingCart, permission: "orders:read" },
       { to: "/suppliers", label: "Suppliers", icon: Users, permission: "suppliers:read" },
       { to: "/contracts", label: "Contracts", icon: FileText, permission: "contracts:read" },
       { to: "/compliance", label: "Compliance & Audits", icon: Scale, permission: "compliance:read" },

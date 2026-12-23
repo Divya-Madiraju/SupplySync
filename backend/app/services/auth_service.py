@@ -81,6 +81,9 @@ DEFAULT_PERMISSIONS: list[tuple[str, str, str]] = [
     ("automation:read", "automation", "View alert rules, background jobs, workflows, and scheduled reports"),
     ("automation:write", "automation", "Configure alert rules, trigger background jobs, and manage schedules"),
     ("workflows:approve", "automation", "Execute approval workflow transitions for purchase orders and contracts"),
+    ("orders:read", "orders", "View customer orders, allocation status, and analytics"),
+    ("orders:write", "orders", "Create, confirm, allocate, and cancel customer orders"),
+    ("orders:fulfill", "orders", "Fulfill customer orders and dispatch outbound shipments"),
 ]
 
 DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
@@ -135,6 +138,9 @@ DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
             "automation:read",
             "automation:write",
             "workflows:approve",
+            "orders:read",
+            "orders:write",
+            "orders:fulfill",
         ],
     ),
     "Procurement Specialist": (
@@ -167,6 +173,8 @@ DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
             "returns:read",
             "notifications:read",
             "coldchain:read",
+            "orders:read",
+            "orders:fulfill",
         ],
     ),
     "Logistics Coordinator": (
@@ -185,6 +193,8 @@ DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
             "returns:read",
             "coldchain:read",
             "network:read",
+            "orders:read",
+            "orders:fulfill",
         ],
     ),
     "Read-Only Analyst": (
@@ -207,6 +217,7 @@ DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
             "traceability:read",
             "coldchain:read",
             "network:read",
+            "orders:read",
         ],
     ),
 }

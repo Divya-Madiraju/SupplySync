@@ -129,6 +129,7 @@ from app.models.warehouse_inventory import (
 )
 from app.models.workflows import WorkflowDefinition, WorkflowInstance, WorkflowStepAction
 from app.models.automation import BackgroundJobRecord, ScheduledReportConfig, ScheduledReportRun
+from app.models.order import CustomerOrder, CustomerOrderItem
 
 __all__ = [
     "Organization",
@@ -246,4 +247,6 @@ __all__ = [
     "BackgroundJobRecord",
     "ScheduledReportConfig",
     "ScheduledReportRun",
+    "CustomerOrder",
+    "CustomerOrderItem",
 ]
