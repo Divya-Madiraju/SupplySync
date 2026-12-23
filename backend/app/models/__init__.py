@@ -1,5 +1,6 @@
 """SQLAlchemy ORM models registry."""
 
+from app.models.analytics import CustomDashboardConfig, KpiSnapshot
 from app.models.auth import (
     AuditLog,
     Organization,
@@ -167,6 +168,8 @@ __all__ = [
     "DistributionZone",
     "DistributionCenterProfile",
     "NetworkTransferPlan",
+    "CustomDashboardConfig",
+    "KpiSnapshot",
     "ProcurementBudget",
     "PurchaseRequisition",
     "RequestForQuotation",

@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.v1.analytics import router as analytics_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.coldchain import router as coldchain_router
 from app.api.v1.compliance import router as compliance_router
@@ -52,3 +53,4 @@ api_v1_router.include_router(finance_router, tags=["Supply Chain Finance"])
 api_v1_router.include_router(traceability_router, tags=["Product Traceability & Recalls"])
 api_v1_router.include_router(coldchain_router, tags=["Cold Chain Management"])
 api_v1_router.include_router(network_router, tags=["Distribution Network"])
+api_v1_router.include_router(analytics_router, tags=["Business Intelligence & Analytics"])
