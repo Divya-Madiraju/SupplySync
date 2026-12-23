@@ -131,6 +131,12 @@ from app.models.workflows import WorkflowDefinition, WorkflowInstance, WorkflowS
 from app.models.automation import BackgroundJobRecord, ScheduledReportConfig, ScheduledReportRun
 from app.models.order import CustomerOrder, CustomerOrderItem
 from app.models.sop import ScenarioSimulation, ScenarioSimulationResult
+from app.models.labor import (
+    WarehouseShift,
+    WarehouseWorker,
+    WorkerProductivityRecord,
+    WorkerShiftAssignment,
+)
 
 __all__ = [
     "Organization",
@@ -252,4 +258,8 @@ __all__ = [
     "CustomerOrderItem",
     "ScenarioSimulation",
     "ScenarioSimulationResult",
+    "WarehouseWorker",
+    "WarehouseShift",
+    "WorkerShiftAssignment",
+    "WorkerProductivityRecord",
 ]

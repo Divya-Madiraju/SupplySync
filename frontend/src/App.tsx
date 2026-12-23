@@ -27,6 +27,7 @@ const OrdersPage = lazyPage(() => import("./pages/OrdersPage"), "OrdersPage");
 const ProcurementPage = lazyPage(() => import("./pages/ProcurementPage"), "ProcurementPage");
 const ProductsPage = lazyPage(() => import("./pages/ProductsPage"), "ProductsPage");
 const WarehousesPage = lazyPage(() => import("./pages/WarehousesPage"), "WarehousesPage");
+const WarehouseLaborPage = lazyPage(() => import("./pages/WarehouseLaborPage"), "WarehouseLaborPage");
 const InventoryPage = lazyPage(() => import("./pages/InventoryPage"), "InventoryPage");
 const ShipmentsPage = lazyPage(() => import("./pages/ShipmentsPage"), "ShipmentsPage");
 const ShipmentDetailsPage = lazyPage(() => import("./pages/ShipmentDetailsPage"), "ShipmentDetailsPage");
@@ -92,6 +93,7 @@ const AppRoutes: React.FC = () => {
           <Route path="/procurement" element={<ProcurementPage />} />
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/warehouses" element={<WarehousesPage />} />
+          <Route path="/warehouse-labor" element={<WarehouseLaborPage />} />
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/shipments" element={<ShipmentsPage />} />
           <Route path="/shipments/:shipmentId" element={<ShipmentDetailsPage />} />
