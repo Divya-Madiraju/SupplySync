@@ -14,6 +14,7 @@ from app.schemas.intelligence import (
     DemandForecastRequest,
     DemandForecastResponse,
     InventoryOptimizationResponse,
+    ProcurementIntelligenceResponse,
     SupplierRiskAssessmentResponse,
     SupplierRiskEvaluateRequest,
     SupplyChainRiskSummaryResponse,
@@ -21,6 +22,7 @@ from app.schemas.intelligence import (
 from app.services.ml_delay_service import list_delay_predictions, predict_shipment_delay
 from app.services.ml_forecasting_service import generate_demand_forecast, list_demand_forecasts
 from app.services.ml_optimization_service import compute_inventory_optimization
+from app.services.ml_procurement_service import compute_procurement_intelligence
 from app.services.ml_risk_service import (
     get_supply_chain_vulnerability_summary,
     list_supplier_risk_assessments,
@@ -152,4 +154,14 @@ def get_inventory_optimization(
         service_level=service_level,
         holding_rate=holding_rate,
         fixed_order_cost=fixed_order_cost,
+    )
+
+
+@router.get("/procurement", response_model=ProcurementIntelligenceResponse)
+def get_procurement_intelligence(
+    current_user: User = Depends(require_permissions("analytics:read")),
+    db: Session = Depends(get_db),
+) -> ProcurementIntelligenceResponse:
+    return compute_procurement_intelligence(
+        db, organization_id=current_user.organization_id
     )
