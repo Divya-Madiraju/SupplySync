@@ -54,11 +54,21 @@ npm run test:e2e
 python scripts/count_loc.py
 ```
 
-## Implemented Modules (Phases 1–3)
+## Implemented Modules (Phases 1–4)
 
 - **Phase 1 (Foundation)**: Multi-tenant Organizations, RBAC Permissions & Roles, JWT Refresh Rotation, Immutable Audit Logs, Docker Compose & CI/CD.
 - **Phase 2 (Core Supply Chain)**: Product Catalog, Supplier Management, Procurement & PO Workflows, Warehouse Management (WMS), Inventory Control, Stock Transfers & Lot Tracking.
 - **Phase 3 (Logistics & Transportation)**: Shipment Management, Simulated-GPS & Manual Shipment Tracking, Milestones & Exceptions, Transportation Providers & Contracts, Fleet Vehicles, RBAC-Protected Drivers, Offline Route Planning & 2-Opt Optimization, Delivery Management, Proof of Delivery (POD), Freight Tariffs, Variance Invoice Auditing, and Logistics Executive Dashboard.
+- **Phase 4 (Enterprise Operations, Quality, Compliance & Finance)**:
+  - Contract Lifecycle Management (`contracts`, versions, approvals, SLA monitoring, automated renewals)
+  - Quality Control & CAPA (`quality_inspections`, defects, supplier quality scorecards, corrective actions)
+  - Supply Chain Compliance (`compliance_rules`, profiles, certifications, expiry alerts, supplier audits & violations)
+  - Reverse Logistics (`return_authorizations`, dock inspections with restocking, repair/refurbishment orders, disposal & cost analytics)
+  - Import & Export Trade (`trade_shipments`, customs milestones, internal declarations, verifiable trade documents, compliance screening)
+  - Supply Chain Finance (`vendor_payments`, payment schedules, invoice settlement, 3-way PO/GRN & freight reconciliation, budget utilization)
+  - Product Traceability & Recalls (`batch_origin_records`, chain-of-custody events, recall batch quarantine & notifications)
+  - Cold Chain Monitoring (`cold_chain_profiles`, temperature readings flagged `is_simulated`, excursion alerts)
+  - Distribution Network Management (`distribution_zones`, DC hub capacity utilization, inter-DC transfer plans)
 
 ## Documentation
 
