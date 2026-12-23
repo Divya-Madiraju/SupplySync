@@ -126,3 +126,24 @@ class AnomalyDetectionAlert(Base, TenantMixin):
         DateTime(timezone=True), default=utc_now, nullable=False
     )
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SustainabilityReportRecord(Base, TenantMixin):
+    """Persisted GHG emissions, fuel efficiency, and sustainable supplier scoring report."""
+
+    __tablename__ = "sustainability_reports"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    report_name: Mapped[str] = mapped_column(String(140), nullable=False)
+    transport_co2e_kg: Mapped[float] = mapped_column(Float, nullable=False)
+    warehouse_co2e_kg: Mapped[float] = mapped_column(Float, nullable=False)
+    total_co2e_kg: Mapped[float] = mapped_column(Float, nullable=False)
+    avg_fuel_efficiency_km_per_l: Mapped[float] = mapped_column(Float, nullable=False)
+    methodology_disclosure: Mapped[str] = mapped_column(Text, nullable=False)
+    details_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )

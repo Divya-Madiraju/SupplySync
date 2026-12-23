@@ -21,6 +21,8 @@ from app.schemas.intelligence import (
     SupplierRiskAssessmentResponse,
     SupplierRiskEvaluateRequest,
     SupplyChainRiskSummaryResponse,
+    SustainabilityEvaluateRequest,
+    SustainabilityReportResponse,
 )
 from app.services.ml_anomaly_service import (
     list_anomaly_alerts,
@@ -35,6 +37,10 @@ from app.services.ml_risk_service import (
     get_supply_chain_vulnerability_summary,
     list_supplier_risk_assessments,
     run_supplier_risk_assessment,
+)
+from app.services.ml_sustainability_service import (
+    evaluate_sustainability_footprint,
+    list_sustainability_reports,
 )
 
 router = APIRouter(prefix="/intelligence")
@@ -216,3 +222,29 @@ def patch_anomaly_alert(
         alert_id=alert_id,
         payload=payload,
     )
+
+
+@router.post(
+    "/sustainability",
+    response_model=SustainabilityReportResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def run_sustainability_assessment(
+    payload: SustainabilityEvaluateRequest,
+    current_user: User = Depends(require_permissions("analytics:write")),
+    db: Session = Depends(get_db),
+) -> SustainabilityReportResponse:
+    return evaluate_sustainability_footprint(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/sustainability", response_model=list[SustainabilityReportResponse])
+def get_sustainability_reports(
+    current_user: User = Depends(require_permissions("analytics:read")),
+    db: Session = Depends(get_db),
+) -> list[SustainabilityReportResponse]:
+    return list_sustainability_reports(db, organization_id=current_user.organization_id)
