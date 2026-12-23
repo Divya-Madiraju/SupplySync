@@ -128,6 +128,7 @@ from app.models.warehouse_inventory import (
     WarehouseTask,
 )
 from app.models.workflows import WorkflowDefinition, WorkflowInstance, WorkflowStepAction
+from app.models.automation import BackgroundJobRecord
 
 __all__ = [
     "Organization",
@@ -242,4 +243,5 @@ __all__ = [
     "WorkflowDefinition",
     "WorkflowInstance",
     "WorkflowStepAction",
+    "BackgroundJobRecord",
 ]
