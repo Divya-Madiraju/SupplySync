@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AdminPage } from "./pages/AdminPage";
+import { AnomalyDetectionPage } from "./pages/AnomalyDetectionPage";
 import { BusinessIntelligencePage } from "./pages/BusinessIntelligencePage";
 import { ColdChainPage } from "./pages/ColdChainPage";
 import { CompliancePage } from "./pages/CompliancePage";
@@ -34,6 +35,7 @@ import { ShipmentTrackingPage } from "./pages/ShipmentTrackingPage";
 import { SupplierAuditPage } from "./pages/SupplierAuditPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
 import { SupplyChainFinancePage } from "./pages/SupplyChainFinancePage";
+import { SustainabilityPage } from "./pages/SustainabilityPage";
 import { TradeDocumentsPage } from "./pages/TradeDocumentsPage";
 import { TransportationPage } from "./pages/TransportationPage";
 import { VendorPaymentsPage } from "./pages/VendorPaymentsPage";
@@ -61,6 +63,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/bi" element={<BusinessIntelligencePage />} />
         <Route path="/ai-forecasting" element={<DemandForecastingPage />} />
         <Route path="/risk-intelligence" element={<RiskIntelligencePage />} />
+        <Route path="/anomaly-detection" element={<AnomalyDetectionPage />} />
+        <Route path="/sustainability" element={<SustainabilityPage />} />
         <Route path="/suppliers" element={<SuppliersPage />} />
         <Route path="/procurement" element={<ProcurementPage />} />
         <Route path="/products" element={<ProductsPage />} />
