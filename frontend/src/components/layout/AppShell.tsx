@@ -20,8 +20,10 @@ import {
   RefreshCw,
   RotateCcw,
   Scale,
+  ShieldAlert,
   ShieldCheck,
   Thermometer,
+  TrendingUp,
   Truck,
   UserCheck,
   Users,
@@ -42,6 +44,8 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     items: [
       { to: "/", label: "Executive Overview", icon: LayoutDashboard },
       { to: "/bi", label: "Business Intelligence", icon: BarChart3, permission: "analytics:read" },
+      { to: "/ai-forecasting", label: "AI Demand & Optimization", icon: TrendingUp, permission: "analytics:read" },
+      { to: "/risk-intelligence", label: "Risk & Delay AI", icon: ShieldAlert, permission: "analytics:read" },
     ],
   },
   {
