@@ -51,6 +51,7 @@ from app.models.intelligence import (
     RiskAssessmentRecord,
     SustainabilityReportRecord,
 )
+from app.models.monitoring import AlertEvaluationEvent, AlertRule
 from app.models.network import (
     DistributionCenterProfile,
     DistributionZone,
@@ -223,4 +224,6 @@ __all__ = [
     "RiskAssessmentRecord",
     "AnomalyDetectionAlert",
     "SustainabilityReportRecord",
+    "AlertRule",
+    "AlertEvaluationEvent",
 ]

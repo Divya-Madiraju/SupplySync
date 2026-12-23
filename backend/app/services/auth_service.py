@@ -76,6 +76,11 @@ DEFAULT_PERMISSIONS: list[tuple[str, str, str]] = [
     ("coldchain:write", "coldchain", "Configure cold chain ranges and record temperature readings"),
     ("network:read", "network", "View distribution centers, zones, and network capacity"),
     ("network:write", "network", "Configure distribution network zones and inter-DC transfers"),
+    ("notifications:read", "notifications", "View in-app notifications, preferences, and delivery history"),
+    ("notifications:write", "notifications", "Manage notification preferences, webhooks, and email retries"),
+    ("automation:read", "automation", "View alert rules, background jobs, workflows, and scheduled reports"),
+    ("automation:write", "automation", "Configure alert rules, trigger background jobs, and manage schedules"),
+    ("workflows:approve", "automation", "Execute approval workflow transitions for purchase orders and contracts"),
 ]
 
 DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
@@ -125,6 +130,11 @@ DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
             "coldchain:write",
             "network:read",
             "network:write",
+            "notifications:read",
+            "notifications:write",
+            "automation:read",
+            "automation:write",
+            "workflows:approve",
         ],
     ),
     "Procurement Specialist": (
@@ -140,6 +150,8 @@ DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
             "contracts:read",
             "contracts:write",
             "finance:read",
+            "notifications:read",
+            "automation:read",
         ],
     ),
     "Warehouse Operator": (
@@ -153,6 +165,7 @@ DEFAULT_ROLE_TEMPLATES: dict[str, tuple[str, list[str]]] = {
             "shipments:read",
             "quality:read",
             "returns:read",
+            "notifications:read",
             "coldchain:read",
         ],
     ),
