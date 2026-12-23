@@ -73,3 +73,35 @@ class KpiSnapshotResponse(BaseModel):
     period_end: Optional[date]
     metrics: dict[str, Any]
     captured_at: datetime
+
+
+class SupplierComparisonMetric(BaseModel):
+    supplier_id: str
+    code: str
+    name: str
+    category: str
+    country: str
+    risk_level: str
+    compliance_status: str
+    total_orders: int
+    total_spend: Decimal
+    shipment_count: int
+    delayed_shipments: int
+    on_time_delivery_pct: float
+    avg_delivery_delay_hours: float
+    inspected_units: int
+    rejected_units: int
+    defect_rate_pct: float
+    sla_observations: int
+    sla_breaches: int
+    sla_compliance_pct: float
+    composite_reliability_score: float
+
+
+class SupplierAnalyticsComparisonResponse(BaseModel):
+    total_suppliers: int
+    avg_on_time_pct: float
+    avg_defect_rate_pct: float
+    top_performers: list[str]
+    delay_risk_suppliers: list[str]
+    suppliers: list[SupplierComparisonMetric]
