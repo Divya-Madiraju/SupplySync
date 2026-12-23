@@ -12,6 +12,7 @@ from app.api.v1.finance import router as finance_router
 from app.api.v1.fleet import router as fleet_router
 from app.api.v1.freight import router as freight_router
 from app.api.v1.health import router as health_router
+from app.api.v1.intelligence import router as intelligence_router
 from app.api.v1.inventory import router as inventory_router
 from app.api.v1.logistics import router as logistics_router
 from app.api.v1.network import router as network_router
@@ -54,3 +55,4 @@ api_v1_router.include_router(traceability_router, tags=["Product Traceability & 
 api_v1_router.include_router(coldchain_router, tags=["Cold Chain Management"])
 api_v1_router.include_router(network_router, tags=["Distribution Network"])
 api_v1_router.include_router(analytics_router, tags=["Business Intelligence & Analytics"])
+api_v1_router.include_router(intelligence_router, tags=["AI/ML Intelligence Engines"])

@@ -44,6 +44,7 @@ from app.models.fleet import (
     VehicleType,
 )
 from app.models.freight import FreightInvoice, FreightRate, TransportationExpense
+from app.models.intelligence import DemandForecastResult
 from app.models.network import (
     DistributionCenterProfile,
     DistributionZone,
@@ -209,4 +210,7 @@ __all__ = [
     "FreightRate",
     "TransportationExpense",
     "FreightInvoice",
+    "CustomDashboardConfig",
+    "KpiSnapshot",
+    "DemandForecastResult",
 ]
