@@ -84,7 +84,12 @@ class RedisJobQueueBackend:
         self.backend_name = "memory"
         if url:
             try:
-                client = redis.Redis.from_url(url, decode_responses=True, socket_timeout=0.5)
+                client = redis.Redis.from_url(
+                    url,
+                    decode_responses=True,
+                    socket_timeout=0.5,
+                    socket_connect_timeout=0.3,
+                )
                 client.ping()
                 self._client = client
                 self.backend_name = "redis"
