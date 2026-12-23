@@ -613,3 +613,159 @@ export interface NetworkAnalytics {
   dispatched_transfers: number;
   total_estimated_transfer_cost: string;
 }
+
+export interface RiskIndicatorsSummary {
+  delayed_shipments: number;
+  open_capa_requests: number;
+  open_compliance_violations: number;
+  open_cold_chain_excursions: number;
+  active_product_recalls: number;
+  low_stock_skus: number;
+}
+
+export interface ExecutiveBiOverview {
+  total_suppliers: number;
+  active_suppliers: number;
+  total_purchase_orders: number;
+  pending_purchase_orders: number;
+  total_shipments: number;
+  in_transit_shipments: number;
+  delayed_shipments: number;
+  on_time_delivery_pct: number;
+  avg_delivery_hours: number | null;
+  warehouse_utilization_pct: number;
+  inventory_turnover_ratio: number;
+  procurement_expenditure: string;
+  logistics_expenditure: string;
+  risk_indicators: RiskIndicatorsSummary;
+  shipment_status_breakdown: Record<string, number>;
+}
+
+export interface SupplierComparisonMetric {
+  supplier_id: string;
+  code: string;
+  name: string;
+  category: string;
+  country: string;
+  risk_level: string;
+  compliance_status: string;
+  total_orders: number;
+  total_spend: string;
+  shipment_count: number;
+  delayed_shipments: number;
+  on_time_delivery_pct: number;
+  avg_delivery_delay_hours: number;
+  inspected_units: number;
+  rejected_units: number;
+  defect_rate_pct: number;
+  sla_observations: number;
+  sla_breaches: number;
+  sla_compliance_pct: number;
+  composite_reliability_score: number;
+}
+
+export interface SupplierAnalyticsComparison {
+  total_suppliers: number;
+  avg_on_time_pct: number;
+  avg_defect_rate_pct: number;
+  top_performers: string[];
+  delay_risk_suppliers: string[];
+  suppliers: SupplierComparisonMetric[];
+}
+
+export interface MonthlySpendPoint {
+  month: string;
+  po_count: number;
+  spend_amount: string;
+}
+
+export interface SupplierSpendShare {
+  supplier_id: string;
+  supplier_name: string;
+  spend_amount: string;
+  share_pct: number;
+}
+
+export interface DepartmentBudgetMetric {
+  fiscal_year: number;
+  department: string;
+  allocated_amount: string;
+  committed_amount: string;
+  spent_amount: string;
+  utilization_pct: number;
+}
+
+export interface ProcurementBiAnalytics {
+  total_po_count: number;
+  total_spend: string;
+  avg_po_value: string;
+  po_approval_avg_hours: number;
+  hhi_concentration_index: number;
+  invoice_variance_total: string;
+  cost_savings_opportunity: string;
+  monthly_spend_trend: MonthlySpendPoint[];
+  top_supplier_shares: SupplierSpendShare[];
+  budget_utilization: DepartmentBudgetMetric[];
+}
+
+export interface WarehouseInventoryBiMetric {
+  warehouse_id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  region: string | null;
+  total_skus: number;
+  total_units_on_hand: string;
+  total_units_reserved: string;
+  inventory_valuation: string;
+  capacity_utilization_pct: number;
+  low_stock_skus: number;
+  overstock_skus: number;
+  turnover_ratio: number;
+}
+
+export interface ExpiringLotSummary {
+  inventory_item_id: string;
+  warehouse_id: string;
+  product_id: string;
+  lot_number: string | null;
+  expiry_date: string;
+  days_to_expiry: number;
+  quantity_on_hand: string;
+  valuation_at_risk: string;
+}
+
+export interface InventoryBiAnalytics {
+  total_inventory_valuation: string;
+  total_units_on_hand: string;
+  total_units_reserved: string;
+  total_sku_positions: number;
+  low_stock_count: number;
+  overstock_count: number;
+  expiring_within_30d_count: number;
+  overall_turnover_ratio: number;
+  avg_warehouse_utilization_pct: number;
+  stock_health_breakdown: Record<string, number>;
+  warehouses: WarehouseInventoryBiMetric[];
+  expiring_lots: ExpiringLotSummary[];
+}
+
+export interface KpiSnapshotRecord {
+  id: string;
+  organization_id: string;
+  snapshot_name: string;
+  period_start: string | null;
+  period_end: string | null;
+  metrics: Record<string, unknown>;
+  captured_at: string;
+}
+
+export interface CustomDashboardConfigRecord {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string | null;
+  layout: Record<string, unknown>;
+  filters: Record<string, unknown>;
+  is_default: boolean;
+  created_at: string;
+}

@@ -2,6 +2,7 @@ import React from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   AlertTriangle,
+  BarChart3,
   Boxes,
   Building2,
   CheckCircle2,
@@ -38,7 +39,10 @@ interface NavItem {
 const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: "Command Center",
-    items: [{ to: "/", label: "Executive Overview", icon: LayoutDashboard }],
+    items: [
+      { to: "/", label: "Executive Overview", icon: LayoutDashboard },
+      { to: "/bi", label: "Business Intelligence", icon: BarChart3, permission: "analytics:read" },
+    ],
   },
   {
     group: "Supply & Procurement",
