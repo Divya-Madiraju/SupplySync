@@ -24,6 +24,13 @@ backend/app/
 ## 3. Frontend Workspace Design
 
 The React + TypeScript frontend follows a high-density, low-noise enterprise workspace model:
-- Persistent left module navigation rail grouped by domain (Operations, Supply & Inventory, Logistics, Intelligence, Administration).
+- Persistent left module navigation rail grouped by domain (Command Center, Monitoring & Automation, Supply & Procurement, Warehouse & Stock, Logistics & Fleet, Administration).
+- Dedicated `/notifications` Notification Console (inbox, preferences, signed webhooks, SMTP settings, delivery retries) and `/automation` Automation Console (alert rule builder, PO/contract workflow approvals, background worker DLQ telemetry, scheduled reports & CSV downloads).
 - Top organization context switcher, global search, and live notification bell.
 - Purpose-built operational tables, detail drawers, and analytical views connected directly to `/api/v1` endpoints.
+
+## 4. Phase 6 Monitoring, Approval State Machines & Worker Queue
+
+- **Monitoring Evaluators**: Rules query live operational state across 8 domains, enforce `cooldown_minutes` deduplication windows, attach `X-Correlation-ID` traces, and emit notifications.
+- **External Channel Integrity**: Webhooks validate URLs against SSRF private/loopback/metadata IP ranges and sign payloads with `X-SupplySync-Signature` (HMAC-SHA256). Unconfigured SMTP or disabled relays explicitly record `skipped_unconfigured` rather than reporting false delivery success.
+- **Redis Queue & DLQ**: `job_queue_service.py` pairs Redis Lists (`supplysync:jobs:queue`), `SET NX` per-job leases, and `supplysync:workers:heartbeat:*` keys (falling back cleanly to a thread-safe in-memory queue in local dev without Redis) with PostgreSQL `background_job_records` durability, lease-expiration recovery, and DLQ promotion after retry exhaustion.

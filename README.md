@@ -24,6 +24,8 @@ cd backend
 pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
+# Optional standalone background worker:
+python -m app.worker --interval 2.0
 ```
 
 ### Frontend (Local)
@@ -77,6 +79,13 @@ python scripts/count_loc.py
   - Inventory & Procurement Optimization AI (statistical safety stock, dynamic ROP, EOQ sizing, carrying-cost savings, warehouse rebalancing, supplier price+reliability ranking, PO cost anomaly alerts)
   - Anomaly & Fraud Detection (`AnomalyDetectionAlert` via `IsolationForest`/MAD + rule/z-score detectors + investigation workflow)
   - Carbon & Sustainability Intelligence (`SustainabilityReportRecord`, transport/warehouse GHG emissions with DEFRA/EPA factor methodology disclosure)
+- **Phase 6 (Real-Time Monitoring, Notifications & Automation Engine)**:
+  - Configurable Multi-Domain Alert Rules (`AlertRule`, `AlertEvaluationEvent`) across inventory, shipments, suppliers, compliance, contracts, quality, finance, and risk with cooldown deduplication
+  - Notification Engine (`NotificationMessage`, `NotificationPreference`, `NotificationDeliveryAttempt`) supporting in-app inbox, SSRF-protected HMAC-SHA256 webhooks, SMTP email delivery, and honest delivery outcome tracking
+  - Multi-Level PO & Supplier Contract Approval Workflows (`WorkflowDefinition`, `WorkflowInstance`, `WorkflowStepAction`) with RBAC and segregation of duties
+  - Redis-Backed Background Worker Queue (`BackgroundJobRecord`, `app.worker`) with idempotency keys, exponential backoff retries, stale lease recovery, and dead-letter queue (DLQ) replay
+  - Scheduled Reports (`ScheduledReportConfig`, `ScheduledReportRun`) with live analytics compilation, CSV export, completion notifications, and Prometheus observability (`/automation/observability`, `/metrics`)
+  - Enterprise Frontend Consoles (`/notifications` and `/automation`)
 
 ## Documentation
 
@@ -84,3 +93,4 @@ python scripts/count_loc.py
 - [Database Schema](docs/database-schema.md)
 - [API Reference](docs/api-reference.md)
 - [Deployment Guide](docs/deployment.md)
+- [Operations Runbook](docs/operations-runbook.md)

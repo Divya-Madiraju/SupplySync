@@ -4,7 +4,7 @@ SupplySync uses PostgreSQL as its primary relational database, managed via SQLAl
 
 > **PostgreSQL Constraint Note**: `alembic_version.version_num` uses `VARCHAR(32)` in PostgreSQL, so all Alembic revision IDs must be `<= 32` characters.
 
-## Migration Chain (`0001` – `0045`)
+## Migration Chain (`0001` – `0051`)
 
 | Revision File | Phase | Domain Coverage |
 |---|---|---|
@@ -53,6 +53,12 @@ SupplySync uses PostgreSQL as its primary relational database, managed via SQLAl
 | `0043_ml_risk_assessments.py` | Phase 5 | `risk_assessment_records` (5-dimension supplier & network risk assessments) |
 | `0044_ml_anomaly_alerts.py` | Phase 5 | `anomaly_detection_alerts` (multi-domain anomaly & investigation workflow) |
 | `0045_ml_sustainability.py` | Phase 5 | `sustainability_reports` (transport/warehouse GHG emissions & methodology disclosure) |
+| `0046_alert_rules_foundation.py` | Phase 6 | `alert_rules`, `alert_evaluation_events` |
+| `0047_notifications_engine.py` | Phase 6 | `notification_preferences`, `notification_messages`, `notification_delivery_attempts` |
+| `0048_webhook_email_channels.py` | Phase 6 | `webhook_endpoints`, `email_delivery_configs` |
+| `0049_approval_workflows.py` | Phase 6 | `workflow_definitions`, `workflow_instances`, `workflow_step_actions` |
+| `0050_background_jobs_dlq.py` | Phase 6 | `background_job_records` (Redis job queue ledger, retries, leases & DLQ tracking) |
+| `0051_scheduled_reports.py` | Phase 6 | `scheduled_report_configs`, `scheduled_report_runs` (scheduled digests & CSV snapshots) |
 
 ## Tenant Isolation & Security Model
 

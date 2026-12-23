@@ -55,5 +55,22 @@ services:
     depends_on:
       - backend
 
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: supplysync-worker
+    command: ["python", "-m", "app.worker", "--interval", "2.0"]
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql+psycopg://supplysync:supplysync@postgres:5432/supplysync
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-secret-key-in-production-min-32-characters}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   supplysync_pgdata:
