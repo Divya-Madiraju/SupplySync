@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -12,6 +12,10 @@ from app.schemas.automation import (
     BackgroundJobEnqueue,
     BackgroundJobResponse,
     JobQueueSummary,
+    ScheduledReportCreate,
+    ScheduledReportResponse,
+    ScheduledReportRunResponse,
+    ScheduledReportUpdate,
     WorkerProcessResult,
 )
 from app.services.job_queue_service import (
@@ -21,6 +25,13 @@ from app.services.job_queue_service import (
     list_jobs,
     recover_stale_jobs,
     retry_dead_letter_job,
+)
+from app.services.scheduled_report_service import (
+    create_scheduled_report,
+    delete_scheduled_report,
+    list_report_runs,
+    list_scheduled_reports,
+    update_scheduled_report,
 )
 from app.services.worker_service import process_pending_jobs
 
@@ -110,4 +121,74 @@ def retry_job(
         organization_id=current_user.organization_id,
         actor=current_user,
         job_id=job_id,
+    )
+
+
+@router.get("/reports", response_model=list[ScheduledReportResponse])
+def get_scheduled_reports(
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> list[ScheduledReportResponse]:
+    return list_scheduled_reports(db, organization_id=current_user.organization_id)
+
+
+@router.post(
+    "/reports",
+    response_model=ScheduledReportResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_scheduled_report(
+    payload: ScheduledReportCreate,
+    current_user: User = Depends(require_permissions("automation:write")),
+    db: Session = Depends(get_db),
+) -> ScheduledReportResponse:
+    return create_scheduled_report(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.patch("/reports/{report_id}", response_model=ScheduledReportResponse)
+def patch_scheduled_report(
+    report_id: str,
+    payload: ScheduledReportUpdate,
+    current_user: User = Depends(require_permissions("automation:write")),
+    db: Session = Depends(get_db),
+) -> ScheduledReportResponse:
+    return update_scheduled_report(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        report_id=report_id,
+        payload=payload,
+    )
+
+
+@router.delete("/reports/{report_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_scheduled_report(
+    report_id: str,
+    current_user: User = Depends(require_permissions("automation:write")),
+    db: Session = Depends(get_db),
+) -> Response:
+    delete_scheduled_report(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        report_id=report_id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/reports/runs", response_model=list[ScheduledReportRunResponse])
+def get_scheduled_report_runs(
+    report_config_id: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> list[ScheduledReportRunResponse]:
+    return list_report_runs(
+        db,
+        organization_id=current_user.organization_id,
+        report_config_id=report_config_id,
     )
