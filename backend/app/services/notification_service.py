@@ -211,18 +211,32 @@ def emit_notification(
                     correlation_id=corr_id,
                 )
             )
-        elif ch == "email" and pref.email_enabled:
-            db.add(
-                NotificationDeliveryAttempt(
-                    organization_id=organization_id,
-                    notification_id=msg.id,
-                    channel="email",
-                    target=pref.email_address or "unconfigured_recipient",
-                    status="queued",
-                    attempt_number=0,
-                    correlation_id=corr_id,
+        elif ch == "email":
+            targets: list[str] = []
+            if pref.email_enabled:
+                targets.append(pref.email_address or "unconfigured_recipient")
+            elif recipient_user_id is None:
+                opted_in = db.scalars(
+                    select(NotificationPreference).where(
+                        NotificationPreference.organization_id == organization_id,
+                        NotificationPreference.email_enabled.is_(True),
+                    )
+                ).all()
+                for op in opted_in:
+                    if op.email_address:
+                        targets.append(op.email_address)
+            for tgt in list(dict.fromkeys(targets)):
+                db.add(
+                    NotificationDeliveryAttempt(
+                        organization_id=organization_id,
+                        notification_id=msg.id,
+                        channel="email",
+                        target=tgt,
+                        status="queued",
+                        attempt_number=0,
+                        correlation_id=corr_id,
+                    )
                 )
-            )
     return msg
 
 

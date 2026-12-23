@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     # Logging
     log_level: str = "INFO"
 
+    # Optional SMTP email transport defaults (external paid service never mandatory)
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_from_address: str = "alerts@supplysync.local"
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: object) -> List[str]:
