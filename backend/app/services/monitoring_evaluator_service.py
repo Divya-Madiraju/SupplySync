@@ -11,12 +11,20 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import correlation_id_ctx
 from app.models.auth import User
+from app.models.coldchain import TemperatureExcursionAlert
+from app.models.compliance import ComplianceViolation, SupplierCertification
+from app.models.contract import ContractSLAMetric
+from app.models.finance import InvoiceReconciliation, VendorPayment
+from app.models.intelligence import AnomalyDetectionAlert
 from app.models.monitoring import AlertEvaluationEvent, AlertRule
 from app.models.quality import CorrectiveActionRequest, QualityInspection
 from app.models.shipment import Shipment, ShipmentTrackingEvent
+from app.models.supplier import SupplierContract
+from app.models.traceability import ProductRecall
 from app.models.warehouse_inventory import InventoryItem
 from app.schemas.monitoring import MonitoringEvaluateResponse
 from app.services.alert_rule_service import event_to_response
+from app.services.analytics_service import get_supplier_comparative_analytics
 from app.services.auth_service import record_audit_event
 
 logger = logging.getLogger("supplysync.monitoring")
@@ -194,12 +202,245 @@ def _eval_quality(db: Session, organization_id: str, rule: AlertRule) -> list[tu
     return hits
 
 
+def _eval_supplier(db: Session, organization_id: str, rule: AlertRule) -> list[tuple[str, str, float, str, str]]:
+    comp = get_supplier_comparative_analytics(db, organization_id=organization_id)
+    hits: list[tuple[str, str, float, str, str]] = []
+    for s in comp.suppliers:
+        if rule.metric_key == "delay_rate_pct":
+            val = round((s.delayed_shipments / s.shipment_count) * 100.0, 2) if s.shipment_count > 0 else 0.0
+        elif rule.metric_key == "reliability_score":
+            val = float(s.composite_reliability_score)
+        elif rule.metric_key == "risk_score":
+            val = round(100.0 - float(s.composite_reliability_score), 2)
+        else:
+            continue
+        if _matches_threshold(val, rule.operator, rule.threshold_value):
+            hits.append(
+                (
+                    "supplier",
+                    s.supplier_id,
+                    val,
+                    f"Supplier Performance Alert ({rule.name})",
+                    f"Supplier {s.name} ({s.code}) reported {rule.metric_key}={val:.2f}.",
+                )
+            )
+    return hits
+
+
+def _eval_compliance(db: Session, organization_id: str, rule: AlertRule) -> list[tuple[str, str, float, str, str]]:
+    today = datetime.now(timezone.utc).date()
+    hits: list[tuple[str, str, float, str, str]] = []
+    if rule.metric_key == "open_violations":
+        violations = db.scalars(
+            select(ComplianceViolation).where(
+                ComplianceViolation.organization_id == organization_id,
+                ComplianceViolation.status != "resolved",
+            )
+        ).all()
+        by_sup: dict[str, int] = {}
+        for v in violations:
+            by_sup[v.supplier_id] = by_sup.get(v.supplier_id, 0) + 1
+        for sup_id, cnt in by_sup.items():
+            if _matches_threshold(float(cnt), rule.operator, rule.threshold_value):
+                hits.append(
+                    (
+                        "supplier",
+                        sup_id,
+                        float(cnt),
+                        f"Compliance Violations Alert ({rule.name})",
+                        f"Supplier {sup_id[:8]} has {cnt} unresolved compliance violation(s).",
+                    )
+                )
+    elif rule.metric_key == "expiring_cert_days":
+        certs = db.scalars(
+            select(SupplierCertification).where(
+                SupplierCertification.organization_id == organization_id
+            )
+        ).all()
+        for c in certs:
+            days = float((c.expiry_date - today).days)
+            if _matches_threshold(days, rule.operator, rule.threshold_value):
+                hits.append(
+                    (
+                        "supplier_certification",
+                        c.id,
+                        days,
+                        f"Certification Expiry Alert ({rule.name})",
+                        f"Certification '{c.certification_name}' expires in {days:.0f} day(s).",
+                    )
+                )
+    return hits
+
+
+def _eval_contract(db: Session, organization_id: str, rule: AlertRule) -> list[tuple[str, str, float, str, str]]:
+    today = datetime.now(timezone.utc).date()
+    contracts = db.scalars(
+        select(SupplierContract).where(SupplierContract.organization_id == organization_id)
+    ).all()
+    hits: list[tuple[str, str, float, str, str]] = []
+    if rule.metric_key == "expiring_days":
+        for c in contracts:
+            if c.status not in {"active", "pending_approval"}:
+                continue
+            days = float((c.end_date - today).days)
+            if _matches_threshold(days, rule.operator, rule.threshold_value):
+                hits.append(
+                    (
+                        "supplier_contract",
+                        c.id,
+                        days,
+                        f"Contract Expiry Warning ({rule.name})",
+                        f"Contract {c.contract_number} ({c.title}) ends in {days:.0f} day(s).",
+                    )
+                )
+    elif rule.metric_key == "sla_breach_count":
+        metrics = db.scalars(
+            select(ContractSLAMetric).where(
+                ContractSLAMetric.organization_id == organization_id,
+                ContractSLAMetric.is_breach.is_(True),
+            )
+        ).all()
+        by_contract: dict[str, int] = {}
+        for m in metrics:
+            by_contract[m.contract_id] = by_contract.get(m.contract_id, 0) + 1
+        for cid, cnt in by_contract.items():
+            if _matches_threshold(float(cnt), rule.operator, rule.threshold_value):
+                hits.append(
+                    (
+                        "supplier_contract",
+                        cid,
+                        float(cnt),
+                        f"Contract SLA Breach ({rule.name})",
+                        f"Contract {cid[:8]} recorded {cnt} SLA breach observation(s).",
+                    )
+                )
+    return hits
+
+
+def _eval_finance(db: Session, organization_id: str, rule: AlertRule) -> list[tuple[str, str, float, str, str]]:
+    today = datetime.now(timezone.utc).date()
+    hits: list[tuple[str, str, float, str, str]] = []
+    if rule.metric_key == "overdue_payment_days":
+        payments = db.scalars(
+            select(VendorPayment).where(
+                VendorPayment.organization_id == organization_id,
+                VendorPayment.status.notin_(("paid", "cancelled")),
+            )
+        ).all()
+        for p in payments:
+            overdue = float(max(0, (today - p.scheduled_date).days))
+            if _matches_threshold(overdue, rule.operator, rule.threshold_value):
+                hits.append(
+                    (
+                        "vendor_payment",
+                        p.id,
+                        overdue,
+                        f"Overdue Vendor Payment ({rule.name})",
+                        f"Payment {p.payment_number} (${p.amount}) is {overdue:.0f} day(s) past due.",
+                    )
+                )
+    elif rule.metric_key == "invoice_variance_pct":
+        recs = db.scalars(
+            select(InvoiceReconciliation).where(
+                InvoiceReconciliation.organization_id == organization_id
+            )
+        ).all()
+        for r in recs:
+            exp = float(r.expected_amount or 0)
+            var = abs(float(r.variance_amount or 0))
+            pct = round((var / exp) * 100.0, 2) if exp > 0 else 0.0
+            if _matches_threshold(pct, rule.operator, rule.threshold_value):
+                hits.append(
+                    (
+                        "invoice_reconciliation",
+                        r.id,
+                        pct,
+                        f"Invoice Variance Alert ({rule.name})",
+                        f"Reconciliation {r.id[:8]} variance reached {pct:.1f}% (${var:.2f}).",
+                    )
+                )
+    return hits
+
+
+def _eval_risk(db: Session, organization_id: str, rule: AlertRule) -> list[tuple[str, str, float, str, str]]:
+    hits: list[tuple[str, str, float, str, str]] = []
+    if rule.metric_key == "open_excursions":
+        cnt = float(
+            len(
+                db.scalars(
+                    select(TemperatureExcursionAlert).where(
+                        TemperatureExcursionAlert.organization_id == organization_id,
+                        TemperatureExcursionAlert.status == "open",
+                    )
+                ).all()
+            )
+        )
+        if _matches_threshold(cnt, rule.operator, rule.threshold_value):
+            hits.append(
+                (
+                    "organization",
+                    organization_id,
+                    cnt,
+                    f"Cold Chain Risk Alert ({rule.name})",
+                    f"{cnt:.0f} unresolved cold chain temperature excursion(s).",
+                )
+            )
+    elif rule.metric_key == "active_recalls":
+        cnt = float(
+            len(
+                db.scalars(
+                    select(ProductRecall).where(
+                        ProductRecall.organization_id == organization_id,
+                        ProductRecall.status != "closed",
+                    )
+                ).all()
+            )
+        )
+        if _matches_threshold(cnt, rule.operator, rule.threshold_value):
+            hits.append(
+                (
+                    "organization",
+                    organization_id,
+                    cnt,
+                    f"Active Product Recall ({rule.name})",
+                    f"{cnt:.0f} active product recall workflow(s) require attention.",
+                )
+            )
+    elif rule.metric_key == "open_anomalies":
+        cnt = float(
+            len(
+                db.scalars(
+                    select(AnomalyDetectionAlert).where(
+                        AnomalyDetectionAlert.organization_id == organization_id,
+                        AnomalyDetectionAlert.status.in_(("open", "investigating")),
+                    )
+                ).all()
+            )
+        )
+        if _matches_threshold(cnt, rule.operator, rule.threshold_value):
+            hits.append(
+                (
+                    "organization",
+                    organization_id,
+                    cnt,
+                    f"Open Anomaly Alerts ({rule.name})",
+                    f"{cnt:.0f} anomaly alert(s) await investigation.",
+                )
+            )
+    return hits
+
+
 DomainEvaluator = Callable[[Session, str, AlertRule], list[tuple[str, str, float, str, str]]]
 
 DOMAIN_EVALUATORS: dict[str, DomainEvaluator] = {
     "inventory": _eval_inventory,
     "shipment": _eval_shipment,
     "quality": _eval_quality,
+    "supplier": _eval_supplier,
+    "compliance": _eval_compliance,
+    "contract": _eval_contract,
+    "finance": _eval_finance,
+    "risk": _eval_risk,
 }
 
 
