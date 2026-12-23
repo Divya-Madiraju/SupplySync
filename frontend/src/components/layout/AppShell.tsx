@@ -100,6 +100,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: "Warehouse & Stock",
     items: [
       { to: "/warehouses", label: "Warehouses (WMS)", icon: Warehouse, permission: "warehouses:read" },
+      { to: "/warehouse-labor", label: "Labor & Shifts", icon: Users, permission: "warehouses:read" },
       { to: "/inventory", label: "Inventory Control", icon: Boxes, permission: "inventory:read" },
       { to: "/quality", label: "Quality Control", icon: CheckCircle2, permission: "quality:read" },
       { to: "/traceability", label: "Product Traceability", icon: GitBranch, permission: "traceability:read" },
