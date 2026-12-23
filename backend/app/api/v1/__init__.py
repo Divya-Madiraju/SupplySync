@@ -30,7 +30,7 @@ from app.api.v1.traceability import router as traceability_router
 from app.api.v1.trade import router as trade_router
 from app.api.v1.transportation import router as transportation_router
 from app.api.v1.warehouses import router as warehouses_router
-from app.api.v1.automation import router as automation_router
+from app.api.v1.automation import metrics_router, router as automation_router
 from app.api.v1.workflows import router as workflows_router
 
 api_v1_router = APIRouter()
@@ -64,3 +64,4 @@ api_v1_router.include_router(monitoring_router, tags=["Monitoring & Alert Rules"
 api_v1_router.include_router(notifications_router, tags=["Notifications & Delivery History"])
 api_v1_router.include_router(workflows_router, tags=["Approval Workflows"])
 api_v1_router.include_router(automation_router, tags=["Automation Engine & Jobs"])
+api_v1_router.include_router(metrics_router, tags=["Observability & Prometheus Metrics"])

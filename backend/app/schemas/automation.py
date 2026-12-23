@@ -119,3 +119,19 @@ class ScheduledReportRunResponse(BaseModel):
     error_message: Optional[str]
     completed_at: Optional[datetime]
     created_at: datetime
+
+
+class ObservabilitySummaryResponse(BaseModel):
+    correlation_id: Optional[str]
+    queue_backend: str
+    jobs_by_status: dict[str, int]
+    dlq_jobs_count: int
+    alert_rules_active: int
+    alert_events_24h: int
+    notifications_unread: int
+    delivery_attempts_by_status: dict[str, int]
+    avg_delivery_latency_ms: float
+    active_workflows: int
+    scheduled_reports_active: int
+    recent_report_runs_completed: int
+    recent_correlation_ids: list[str]
