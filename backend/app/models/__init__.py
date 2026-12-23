@@ -127,6 +127,7 @@ from app.models.warehouse_inventory import (
     Warehouse,
     WarehouseTask,
 )
+from app.models.workflows import WorkflowDefinition, WorkflowInstance, WorkflowStepAction
 
 __all__ = [
     "Organization",
@@ -238,4 +239,7 @@ __all__ = [
     "NotificationDeliveryAttempt",
     "WebhookEndpoint",
     "EmailDeliveryConfig",
+    "WorkflowDefinition",
+    "WorkflowInstance",
+    "WorkflowStepAction",
 ]

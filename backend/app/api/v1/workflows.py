@@ -1,0 +1,117 @@
+"""Approval Workflow State Machine & Routing REST API routes."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import require_permissions
+from app.models.auth import User
+from app.schemas.workflows import (
+    WorkflowDefinitionCreate,
+    WorkflowDefinitionResponse,
+    WorkflowInstanceCreate,
+    WorkflowInstanceResponse,
+    WorkflowTransitionRequest,
+)
+from app.services.workflow_service import (
+    create_or_update_definition,
+    get_workflow_instance,
+    list_definitions,
+    list_workflow_instances,
+    start_workflow_instance,
+    transition_workflow_instance,
+)
+
+router = APIRouter(prefix="/workflows")
+
+
+@router.get("/definitions", response_model=list[WorkflowDefinitionResponse])
+def get_workflow_definitions(
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> list[WorkflowDefinitionResponse]:
+    return list_definitions(db, organization_id=current_user.organization_id)
+
+
+@router.post(
+    "/definitions",
+    response_model=WorkflowDefinitionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_workflow_definition(
+    payload: WorkflowDefinitionCreate,
+    current_user: User = Depends(require_permissions("automation:write")),
+    db: Session = Depends(get_db),
+) -> WorkflowDefinitionResponse:
+    return create_or_update_definition(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        payload=payload,
+    )
+
+
+@router.get("/instances", response_model=list[WorkflowInstanceResponse])
+def get_workflow_instances(
+    entity_type: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> list[WorkflowInstanceResponse]:
+    return list_workflow_instances(
+        db,
+        organization_id=current_user.organization_id,
+        entity_type=entity_type,
+        state=state,
+    )
+
+
+@router.post(
+    "/instances",
+    response_model=WorkflowInstanceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_workflow_instance(
+    payload: WorkflowInstanceCreate,
+    current_user: User = Depends(require_permissions("automation:write")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return start_workflow_instance(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        entity_type=payload.entity_type,
+        entity_id=payload.entity_id,
+        entity_reference=payload.entity_reference,
+        amount_snapshot=payload.amount_snapshot,
+        comment=payload.comment,
+    )
+
+
+@router.get("/instances/{instance_id}", response_model=WorkflowInstanceResponse)
+def get_workflow_detail(
+    instance_id: str,
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return get_workflow_instance(
+        db, organization_id=current_user.organization_id, instance_id=instance_id
+    )
+
+
+@router.post("/instances/{instance_id}/transition", response_model=WorkflowInstanceResponse)
+def post_workflow_transition(
+    instance_id: str,
+    payload: WorkflowTransitionRequest,
+    current_user: User = Depends(require_permissions("automation:read")),
+    db: Session = Depends(get_db),
+) -> WorkflowInstanceResponse:
+    return transition_workflow_instance(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        instance_id=instance_id,
+        payload=payload,
+    )
