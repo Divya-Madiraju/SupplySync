@@ -13,6 +13,7 @@ from app.schemas.monitoring import (
     AlertRuleCreate,
     AlertRuleResponse,
     AlertRuleUpdate,
+    MonitoringEvaluateResponse,
 )
 from app.services.alert_rule_service import (
     SUPPORTED_METRICS,
@@ -22,6 +23,7 @@ from app.services.alert_rule_service import (
     list_alert_rules,
     update_alert_rule,
 )
+from app.services.monitoring_evaluator_service import evaluate_alert_rules
 
 router = APIRouter(prefix="/monitoring")
 
@@ -89,3 +91,17 @@ def get_alert_events(
     db: Session = Depends(get_db),
 ) -> list[AlertEvaluationEventResponse]:
     return list_alert_events(db, organization_id=current_user.organization_id, domain=domain)
+
+
+@router.post("/evaluate", response_model=MonitoringEvaluateResponse)
+def post_evaluate_rules(
+    domain: str | None = Query(default=None),
+    current_user: User = Depends(require_permissions("automation:write")),
+    db: Session = Depends(get_db),
+) -> MonitoringEvaluateResponse:
+    return evaluate_alert_rules(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        domain=domain,
+    )
