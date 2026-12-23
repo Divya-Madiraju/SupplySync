@@ -29,6 +29,8 @@ from app.schemas.analytics import (
     CustomDashboardResponse,
     DepartmentBudgetMetric,
     ExecutiveBiOverviewResponse,
+    ExpiringLotSummary,
+    InventoryBiAnalyticsResponse,
     KpiSnapshotCreate,
     KpiSnapshotResponse,
     MonthlySpendPoint,
@@ -37,6 +39,7 @@ from app.schemas.analytics import (
     SupplierAnalyticsComparisonResponse,
     SupplierComparisonMetric,
     SupplierSpendShare,
+    WarehouseInventoryBiMetric,
 )
 from app.services.auth_service import record_audit_event
 
@@ -637,4 +640,162 @@ def get_procurement_bi_analytics(
         monthly_spend_trend=monthly_trend,
         top_supplier_shares=shares[:10],
         budget_utilization=budget_rows,
+    )
+
+
+def get_inventory_bi_analytics(
+    db: Session,
+    *,
+    organization_id: str,
+    warehouse_id: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> InventoryBiAnalyticsResponse:
+    """Compute multi-warehouse inventory valuation, turnover, stock health, and expiring lot analytics."""
+    wh_stmt = select(Warehouse).where(Warehouse.organization_id == organization_id)
+    if warehouse_id:
+        wh_stmt = wh_stmt.where(Warehouse.id == warehouse_id)
+    warehouses = db.scalars(wh_stmt).all()
+
+    inv_stmt = select(InventoryItem).where(InventoryItem.organization_id == organization_id)
+    if warehouse_id:
+        inv_stmt = inv_stmt.where(InventoryItem.warehouse_id == warehouse_id)
+    items = db.scalars(inv_stmt).all()
+
+    mov_stmt = select(StockMovement).where(StockMovement.organization_id == organization_id)
+    if warehouse_id:
+        mov_stmt = mov_stmt.where(StockMovement.warehouse_id == warehouse_id)
+    movements = [
+        m
+        for m in db.scalars(mov_stmt).all()
+        if _in_date_range(m.created_at, start_date, end_date)
+    ]
+
+    outbound_by_wh: dict[str, Decimal] = {}
+    total_outbound = Decimal("0.00")
+    for m in movements:
+        delta = Decimal(str(m.quantity_delta or 0))
+        if delta < 0:
+            qty = abs(delta)
+            outbound_by_wh[m.warehouse_id] = outbound_by_wh.get(m.warehouse_id, Decimal("0.00")) + qty
+            total_outbound += qty
+
+    today = datetime.now(timezone.utc).date()
+    total_val = Decimal("0.00")
+    total_on_hand = Decimal("0.00")
+    total_reserved = Decimal("0.00")
+    low_count = 0
+    over_count = 0
+    healthy_count = 0
+    out_of_stock_count = 0
+    expiring_lots: list[ExpiringLotSummary] = []
+
+    wh_items: dict[str, list[InventoryItem]] = {w.id: [] for w in warehouses}
+    for item in items:
+        wh_items.setdefault(item.warehouse_id, []).append(item)
+        qoh = Decimal(str(item.quantity_on_hand or 0))
+        qres = Decimal(str(item.quantity_reserved or 0))
+        ucost = Decimal(str(item.unit_cost or 0))
+        val = (qoh * ucost).quantize(Decimal("0.01"))
+        total_val += val
+        total_on_hand += qoh
+        total_reserved += qres
+
+        rop = Decimal(str(item.reorder_point or 0))
+        max_lvl = Decimal(str(item.max_stock_level)) if item.max_stock_level is not None else None
+        if qoh <= 0:
+            out_of_stock_count += 1
+            low_count += 1
+        elif qoh <= rop:
+            low_count += 1
+        elif max_lvl is not None and max_lvl > 0 and qoh >= max_lvl:
+            over_count += 1
+        else:
+            healthy_count += 1
+
+        if item.expiry_date is not None:
+            exp_d = (
+                item.expiry_date.date()
+                if isinstance(item.expiry_date, datetime)
+                else item.expiry_date
+            )
+            days_left = (exp_d - today).days
+            if days_left <= 30:
+                expiring_lots.append(
+                    ExpiringLotSummary(
+                        inventory_item_id=item.id,
+                        warehouse_id=item.warehouse_id,
+                        product_id=item.product_id,
+                        lot_number=item.lot_number,
+                        expiry_date=exp_d,
+                        days_to_expiry=days_left,
+                        quantity_on_hand=qoh,
+                        valuation_at_risk=val,
+                    )
+                )
+
+    wh_metrics: list[WarehouseInventoryBiMetric] = []
+    util_values: list[float] = []
+    for w in warehouses:
+        w_list = wh_items.get(w.id, [])
+        w_on_hand = sum((Decimal(str(i.quantity_on_hand or 0)) for i in w_list), Decimal("0.00"))
+        w_res = sum((Decimal(str(i.quantity_reserved or 0)) for i in w_list), Decimal("0.00"))
+        w_val = sum(
+            ((Decimal(str(i.quantity_on_hand or 0)) * Decimal(str(i.unit_cost or 0))) for i in w_list),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"))
+        w_low = sum(1 for i in w_list if Decimal(str(i.quantity_on_hand or 0)) <= Decimal(str(i.reorder_point or 0)))
+        w_over = sum(
+            1
+            for i in w_list
+            if i.max_stock_level is not None
+            and Decimal(str(i.max_stock_level)) > 0
+            and Decimal(str(i.quantity_on_hand or 0)) >= Decimal(str(i.max_stock_level))
+        )
+        cap_total = float(w.total_capacity_units or 0)
+        cap_occ = float(w.occupied_units or 0)
+        util_pct = round(min((cap_occ / cap_total) * 100.0, 100.0), 2) if cap_total > 0 else 0.0
+        util_values.append(util_pct)
+        w_outbound = outbound_by_wh.get(w.id, Decimal("0.00"))
+        w_turnover = round(float(w_outbound / w_on_hand), 3) if w_on_hand > 0 else 0.0
+        wh_metrics.append(
+            WarehouseInventoryBiMetric(
+                warehouse_id=w.id,
+                warehouse_code=w.code,
+                warehouse_name=w.name,
+                region=w.region,
+                total_skus=len(w_list),
+                total_units_on_hand=w_on_hand,
+                total_units_reserved=w_res,
+                inventory_valuation=w_val,
+                capacity_utilization_pct=util_pct,
+                low_stock_skus=w_low,
+                overstock_skus=w_over,
+                turnover_ratio=w_turnover,
+            )
+        )
+
+    wh_metrics.sort(key=lambda r: r.inventory_valuation, reverse=True)
+    expiring_lots.sort(key=lambda r: r.days_to_expiry)
+    overall_turnover = round(float(total_outbound / total_on_hand), 3) if total_on_hand > 0 else 0.0
+    avg_util = round(sum(util_values) / len(util_values), 2) if util_values else 0.0
+
+    return InventoryBiAnalyticsResponse(
+        total_inventory_valuation=total_val.quantize(Decimal("0.01")),
+        total_units_on_hand=total_on_hand,
+        total_units_reserved=total_reserved,
+        total_sku_positions=len(items),
+        low_stock_count=low_count,
+        overstock_count=over_count,
+        expiring_within_30d_count=len(expiring_lots),
+        overall_turnover_ratio=overall_turnover,
+        avg_warehouse_utilization_pct=avg_util,
+        stock_health_breakdown={
+            "healthy": healthy_count,
+            "low_stock": low_count,
+            "overstock": over_count,
+            "out_of_stock": out_of_stock_count,
+        },
+        warehouses=wh_metrics,
+        expiring_lots=expiring_lots,
     )
