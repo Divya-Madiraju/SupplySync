@@ -44,3 +44,36 @@ class DemandForecastResult(Base, TenantMixin):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
+
+
+class DelayPredictionRecord(Base, TenantMixin):
+    """Persisted shipment delay classification prediction with confidence and explainability."""
+
+    __tablename__ = "delay_prediction_records"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    shipment_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("shipments.id", ondelete="SET NULL"), nullable=True
+    )
+    carrier_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    origin_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    destination_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    delay_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    predicted_delay_hours: Mapped[float] = mapped_column(Float, nullable=False)
+    risk_tier: Mapped[str] = mapped_column(String(20), nullable=False)
+    confidence_score: Mapped[float] = mapped_column(Float, nullable=False)
+    estimated_delivery_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    model_accuracy: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    model_f1: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    model_roc_auc: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
+    uses_synthetic_training: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    contributing_factors_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    metadata_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )

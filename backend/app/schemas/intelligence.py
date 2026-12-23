@@ -51,3 +51,43 @@ class DemandForecastResponse(BaseModel):
     feature_importance: dict[str, float]
     metadata: dict[str, Any]
     created_at: datetime
+
+
+class DelayPredictionRequest(BaseModel):
+    shipment_id: Optional[str] = None
+    carrier_name: str = Field(default="Standard Freight", max_length=120)
+    origin_name: str = Field(default="Primary Warehouse", max_length=160)
+    destination_name: str = Field(default="Regional Distribution Center", max_length=160)
+    distance_km: float = Field(default=650.0, ge=1.0, le=25000.0)
+    weight_kg: float = Field(default=1200.0, ge=0.1, le=500000.0)
+    priority: str = Field(default="normal", pattern="^(low|normal|high|urgent)$")
+    carrier_historical_delay_rate: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    exception_count: int = Field(default=0, ge=0, le=100)
+    algorithm: str = Field(default="random_forest", pattern="^(random_forest|logistic_regression)$")
+
+
+class DelayContributingFactor(BaseModel):
+    feature: str
+    impact_weight: float
+    explanation: str
+
+
+class DelayPredictionResponse(BaseModel):
+    id: str
+    organization_id: str
+    shipment_id: Optional[str]
+    carrier_name: str
+    origin_name: str
+    destination_name: str
+    delay_probability: float
+    predicted_delay_hours: float
+    risk_tier: str
+    confidence_score: float
+    estimated_delivery_at: Optional[datetime]
+    model_accuracy: float
+    model_f1: float
+    model_roc_auc: float
+    uses_synthetic_training: bool
+    contributing_factors: list[DelayContributingFactor]
+    metadata: dict[str, Any]
+    created_at: datetime
