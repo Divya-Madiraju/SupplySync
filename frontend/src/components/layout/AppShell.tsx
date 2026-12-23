@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import {
   AlertTriangle,
   BarChart3,
+  Bell,
   Boxes,
   Building2,
   CheckCircle2,
@@ -50,6 +51,12 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { to: "/risk-intelligence", label: "Risk & Delay AI", icon: ShieldAlert, permission: "analytics:read" },
       { to: "/anomaly-detection", label: "Anomaly & Fraud Detection", icon: ScanSearch, permission: "analytics:read" },
       { to: "/sustainability", label: "Carbon & Sustainability", icon: Leaf, permission: "analytics:read" },
+    ],
+  },
+  {
+    group: "Monitoring & Automation",
+    items: [
+      { to: "/notifications", label: "Notification Console", icon: Bell, permission: "notifications:read" },
     ],
   },
   {
