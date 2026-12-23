@@ -19,6 +19,7 @@ const DemandForecastingPage = lazyPage(() => import("./pages/DemandForecastingPa
 const RiskIntelligencePage = lazyPage(() => import("./pages/RiskIntelligencePage"), "RiskIntelligencePage");
 const AnomalyDetectionPage = lazyPage(() => import("./pages/AnomalyDetectionPage"), "AnomalyDetectionPage");
 const SustainabilityPage = lazyPage(() => import("./pages/SustainabilityPage"), "SustainabilityPage");
+const SopScenariosPage = lazyPage(() => import("./pages/SopScenariosPage"), "SopScenariosPage");
 const NotificationsConsolePage = lazyPage(() => import("./pages/NotificationsConsolePage"), "NotificationsConsolePage");
 const AutomationConsolePage = lazyPage(() => import("./pages/AutomationConsolePage"), "AutomationConsolePage");
 const SuppliersPage = lazyPage(() => import("./pages/SuppliersPage"), "SuppliersPage");
@@ -85,6 +86,7 @@ const AppRoutes: React.FC = () => {
           <Route path="/risk-intelligence" element={<RiskIntelligencePage />} />
           <Route path="/anomaly-detection" element={<AnomalyDetectionPage />} />
           <Route path="/sustainability" element={<SustainabilityPage />} />
+          <Route path="/sop" element={<SopScenariosPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/procurement" element={<ProcurementPage />} />
