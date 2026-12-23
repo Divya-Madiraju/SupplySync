@@ -173,3 +173,51 @@ class InventoryOptimizationResponse(BaseModel):
     estimated_holding_savings: float
     items: list[InventoryOptimizationItem]
     rebalance_suggestions: list[WarehouseRebalanceSuggestion]
+
+
+class PurchaseRecommendationItem(BaseModel):
+    product_id: str
+    sku: str
+    product_name: str
+    warehouse_id: str
+    current_stock: int
+    days_of_cover: float
+    lead_time_days: int
+    recommended_order_qty: int
+    urgency: str
+    suggested_order_by: date
+    recommended_supplier_id: Optional[str]
+    recommended_supplier_name: Optional[str]
+    estimated_unit_cost: float
+    estimated_order_total: float
+
+
+class SupplierPriceComparisonItem(BaseModel):
+    supplier_id: str
+    supplier_name: str
+    po_count: int
+    avg_unit_price: float
+    price_competitiveness_score: float
+    reliability_score: float
+    composite_score: float
+    recommended_rank: int
+
+
+class ProcurementCostAnomaly(BaseModel):
+    po_id: str
+    po_number: str
+    sku_snapshot: str
+    unit_price: float
+    benchmark_unit_price: float
+    variance_pct: float
+    severity: str
+    explanation: str
+
+
+class ProcurementIntelligenceResponse(BaseModel):
+    total_reorder_recommendations: int
+    total_estimated_procurement_spend: float
+    projected_savings_amount: float
+    purchase_recommendations: list[PurchaseRecommendationItem]
+    supplier_rankings: list[SupplierPriceComparisonItem]
+    cost_anomalies: list[ProcurementCostAnomaly]
