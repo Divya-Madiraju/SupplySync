@@ -15,6 +15,7 @@ from app.api.v1.health import router as health_router
 from app.api.v1.intelligence import router as intelligence_router
 from app.api.v1.inventory import router as inventory_router
 from app.api.v1.logistics import router as logistics_router
+from app.api.v1.monitoring import router as monitoring_router
 from app.api.v1.network import router as network_router
 from app.api.v1.organizations import router as organizations_router
 from app.api.v1.procurement import router as procurement_router
@@ -56,3 +57,4 @@ api_v1_router.include_router(coldchain_router, tags=["Cold Chain Management"])
 api_v1_router.include_router(network_router, tags=["Distribution Network"])
 api_v1_router.include_router(analytics_router, tags=["Business Intelligence & Analytics"])
 api_v1_router.include_router(intelligence_router, tags=["AI/ML Intelligence Engines"])
+api_v1_router.include_router(monitoring_router, tags=["Monitoring & Alert Rules"])
