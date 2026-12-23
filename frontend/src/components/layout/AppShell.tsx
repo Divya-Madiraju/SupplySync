@@ -31,6 +31,7 @@ import {
   UserCheck,
   Users,
   Warehouse,
+  Workflow,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 
@@ -57,6 +58,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     group: "Monitoring & Automation",
     items: [
       { to: "/notifications", label: "Notification Console", icon: Bell, permission: "notifications:read" },
+      { to: "/automation", label: "Automation Console", icon: Workflow, permission: "automation:read" },
     ],
   },
   {

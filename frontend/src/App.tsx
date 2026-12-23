@@ -4,6 +4,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AdminPage } from "./pages/AdminPage";
 import { AnomalyDetectionPage } from "./pages/AnomalyDetectionPage";
+import { AutomationConsolePage } from "./pages/AutomationConsolePage";
 import { BusinessIntelligencePage } from "./pages/BusinessIntelligencePage";
 import { ColdChainPage } from "./pages/ColdChainPage";
 import { CompliancePage } from "./pages/CompliancePage";
@@ -97,6 +98,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/cold-chain" element={<ColdChainPage />} />
         <Route path="/network" element={<DistributionNetworkPage />} />
         <Route path="/notifications" element={<NotificationsConsolePage />} />
+        <Route path="/automation" element={<AutomationConsolePage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
