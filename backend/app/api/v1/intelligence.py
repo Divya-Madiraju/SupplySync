@@ -13,9 +13,17 @@ from app.schemas.intelligence import (
     DelayPredictionResponse,
     DemandForecastRequest,
     DemandForecastResponse,
+    SupplierRiskAssessmentResponse,
+    SupplierRiskEvaluateRequest,
+    SupplyChainRiskSummaryResponse,
 )
 from app.services.ml_delay_service import list_delay_predictions, predict_shipment_delay
 from app.services.ml_forecasting_service import generate_demand_forecast, list_demand_forecasts
+from app.services.ml_risk_service import (
+    get_supply_chain_vulnerability_summary,
+    list_supplier_risk_assessments,
+    run_supplier_risk_assessment,
+)
 
 router = APIRouter(prefix="/intelligence")
 
@@ -88,3 +96,39 @@ def get_delay_predictions(
     db: Session = Depends(get_db),
 ) -> list[DelayPredictionResponse]:
     return list_delay_predictions(db, organization_id=current_user.organization_id)
+
+
+@router.post(
+    "/supplier-risk",
+    response_model=list[SupplierRiskAssessmentResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+def evaluate_supplier_risk(
+    payload: SupplierRiskEvaluateRequest,
+    current_user: User = Depends(require_permissions("analytics:write")),
+    db: Session = Depends(get_db),
+) -> list[SupplierRiskAssessmentResponse]:
+    return run_supplier_risk_assessment(
+        db,
+        organization_id=current_user.organization_id,
+        actor=current_user,
+        supplier_id=payload.supplier_id,
+    )
+
+
+@router.get("/supplier-risk", response_model=list[SupplierRiskAssessmentResponse])
+def get_supplier_risk_history(
+    current_user: User = Depends(require_permissions("analytics:read")),
+    db: Session = Depends(get_db),
+) -> list[SupplierRiskAssessmentResponse]:
+    return list_supplier_risk_assessments(db, organization_id=current_user.organization_id)
+
+
+@router.get("/supply-chain-risk", response_model=SupplyChainRiskSummaryResponse)
+def get_supply_chain_risk(
+    current_user: User = Depends(require_permissions("analytics:read")),
+    db: Session = Depends(get_db),
+) -> SupplyChainRiskSummaryResponse:
+    return get_supply_chain_vulnerability_summary(
+        db, organization_id=current_user.organization_id
+    )

@@ -91,3 +91,40 @@ class DelayPredictionResponse(BaseModel):
     contributing_factors: list[DelayContributingFactor]
     metadata: dict[str, Any]
     created_at: datetime
+
+
+class SupplierRiskEvaluateRequest(BaseModel):
+    supplier_id: Optional[str] = None
+
+
+class RiskDimensionScore(BaseModel):
+    dimension: str
+    score: float
+    weight: float
+    rationale: str
+
+
+class SupplierRiskAssessmentResponse(BaseModel):
+    id: str
+    organization_id: str
+    scope: str
+    supplier_id: Optional[str]
+    supplier_name: Optional[str]
+    overall_risk_score: float
+    risk_tier: str
+    dimensions: list[RiskDimensionScore]
+    mitigations: list[str]
+    vulnerability_summary: str
+    created_at: datetime
+
+
+class SupplyChainRiskSummaryResponse(BaseModel):
+    overall_network_risk_score: float
+    network_risk_tier: str
+    high_risk_supplier_count: int
+    single_source_dependency_alerts: list[str]
+    warehouse_capacity_bottlenecks: list[str]
+    inventory_shortage_risk_skus: int
+    open_disruption_signals: int
+    prioritized_mitigations: list[str]
+    supplier_assessments: list[SupplierRiskAssessmentResponse]
