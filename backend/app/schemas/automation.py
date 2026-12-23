@@ -61,3 +61,61 @@ class WorkerProcessResult(BaseModel):
     retrying_count: int
     dead_letter_count: int
     job_ids: list[str]
+
+
+ReportType = Literal[
+    "executive_kpi",
+    "inventory_health",
+    "supplier_performance",
+    "procurement_spend",
+    "finance_payables",
+    "delay_risk",
+]
+ReportCadence = Literal["daily", "weekly", "monthly"]
+
+
+class ScheduledReportCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    report_type: ReportType
+    cadence: ReportCadence = "daily"
+    delivery_channels: list[str] = Field(default_factory=lambda: ["in_app"])
+    recipients: list[str] = Field(default_factory=list)
+    is_active: bool = True
+
+
+class ScheduledReportUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=160)
+    cadence: Optional[ReportCadence] = None
+    delivery_channels: Optional[list[str]] = None
+    recipients: Optional[list[str]] = None
+    is_active: Optional[bool] = None
+
+
+class ScheduledReportResponse(BaseModel):
+    id: str
+    organization_id: str
+    name: str
+    report_type: str
+    cadence: str
+    delivery_channels: list[str]
+    recipients: list[str]
+    is_active: bool
+    next_run_at: datetime
+    last_run_at: Optional[datetime]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ScheduledReportRunResponse(BaseModel):
+    id: str
+    organization_id: str
+    report_config_id: str
+    report_type: str
+    status: str
+    triggered_by: str
+    correlation_id: Optional[str]
+    row_count: int
+    summary: dict[str, Any]
+    error_message: Optional[str]
+    completed_at: Optional[datetime]
+    created_at: datetime
